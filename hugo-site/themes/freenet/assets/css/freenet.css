@@ -261,8 +261,11 @@
        stacked layout below 1024px still resets this to start. */
     align-items: center;
     /* The gap to the cards below lives here, not in .cta-row's bottom margin,
-       so the copy column has no trailing space to throw the centering off. */
-    margin-bottom: 4.5rem;
+       so the copy column has no trailing space to throw the centering off.
+       6rem matches the old gap: this margin collapses with .home-sections'
+       2.5rem top margin, whereas the old .cta-row margin (inside a grid item)
+       added to it. */
+    margin-bottom: 6rem;
 }
 
 .hero-grid .cta-row {
@@ -374,7 +377,8 @@
         grid-template-columns: minmax(0, 1fr);
         gap: 2rem;
         align-items: start;
-        margin-bottom: 3rem;
+        /* Collapses with .home-sections' 2.5rem, as the stacked gap was. */
+        margin-bottom: 2.5rem;
     }
 
     .cta-row {
@@ -1492,15 +1496,19 @@ picture.app-screenshot img {
    the old #0066CC did. WCAG 1.4.1 then needs a non-colour cue: links in
    paragraphs and list items get a quiet underline. Buttons styled as links
    are excluded. */
-.content p a:not(.cta-button):not(.cta-secondary-btn):not(.button):not(.rv-btn),
-.content li a:not(.cta-button):not(.cta-secondary-btn):not(.button):not(.rv-btn) {
+#TableOfContents a {
+    text-decoration: none;
+}
+
+.content p a:not(.cta-button):not(.cta-secondary-btn):not(.button):not(.rv-btn):not(.funding-learn-more),
+.content li a:not(.cta-button):not(.cta-secondary-btn):not(.button):not(.rv-btn):not(.funding-learn-more) {
     text-decoration: underline;
     text-decoration-thickness: 1px;
     text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
     text-underline-offset: 0.2em;
 }
 
-.content p a:not(.cta-button):not(.cta-secondary-btn):not(.button):not(.rv-btn):hover,
-.content li a:not(.cta-button):not(.cta-secondary-btn):not(.button):not(.rv-btn):hover {
+.content p a:not(.cta-button):not(.cta-secondary-btn):not(.button):not(.rv-btn):not(.funding-learn-more):hover,
+.content li a:not(.cta-button):not(.cta-secondary-btn):not(.button):not(.rv-btn):not(.funding-learn-more):hover {
     text-decoration-color: currentColor;
 }

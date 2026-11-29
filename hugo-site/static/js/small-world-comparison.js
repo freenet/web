@@ -1,10 +1,11 @@
 // Diagram colours from the Freenet design language (fn-tokens.css): base is
-// --fn-node, emphasis and text are --fn-text, and the request path is
-// --fn-success. Repeated here as literals because the drawing code needs RGB
-// triplets for its alpha strokes; keep them in step with the tokens.
+// --fn-node, highlighted points are --fn-warning (a navy-on-navy emphasis
+// vanished at this dot size), and text is --fn-text. Repeated here as literals
+// because the drawing code needs RGB triplets for its alpha strokes; keep them
+// in step with the tokens.
 const SWC_BLUE = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
-    ? { base: '#A9C6D0', emph: '#E7EFEE', rgb: '169, 198, 208', text: '#E7EFEE' }
-    : { base: '#30586B', emph: '#173442', rgb: '48, 88, 107', text: '#173442' };
+    ? { base: '#A9C6D0', emph: '#E5C184', rgb: '169, 198, 208', text: '#E7EFEE' }
+    : { base: '#30586B', emph: '#805719', rgb: '48, 88, 107', text: '#173442' };
 
 // Wait for D3.js to be available
 function waitForD3() {
