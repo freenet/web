@@ -250,14 +250,23 @@
     display: grid;
     grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
     gap: 3rem;
-    /* Deliberately start, not center. The webfonts load with display=swap, so
-       the copy column reflows when they arrive; centering turned that reflow
-       into a vertical translation of the screenshot and everything below it,
-       measuring CLS 0.12 at 1280px. Anchoring to the top keeps the shift local
-       to the copy. Capping the screenshot height (below) is what keeps the two
-       columns close enough in height for start-alignment to look balanced. */
-    align-items: start;
-    margin-bottom: 1rem;
+    /* Centered, so the screenshot sits in the middle of the taller copy
+       column instead of leaving a gap beneath it.
+
+       This used to be start-aligned on purpose: the webfonts loaded with
+       display=swap, the copy column reflowed when they arrived, and centering
+       turned that reflow into a vertical shift of the screenshot (CLS 0.12 at
+       1280px). Both faces are now font-display: optional (base.css), which
+       never swaps a face in mid-view, so that reflow cannot happen. The
+       stacked layout below 1024px still resets this to start. */
+    align-items: center;
+    /* The gap to the cards below lives here, not in .cta-row's bottom margin,
+       so the copy column has no trailing space to throw the centering off. */
+    margin-bottom: 4.5rem;
+}
+
+.hero-grid .cta-row {
+    margin-bottom: 0;
 }
 
 .hero-copy > :first-child {
@@ -365,6 +374,7 @@
         grid-template-columns: minmax(0, 1fr);
         gap: 2rem;
         align-items: start;
+        margin-bottom: 3rem;
     }
 
     .cta-row {
