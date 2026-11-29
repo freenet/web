@@ -1,8 +1,6 @@
 /* ---- Self-hosted webfonts ------------------------------------------------
-   Both families are VARIABLE fonts, so one file per subset covers every weight
-   the site uses (400-800). Verified rather than assumed: the weight axis gives
-   five distinct widths from 300 to 800, and Outfit at 800 works even though the
-   old Google request only asked for 400-700.
+   The text family is a VARIABLE font, so one file per subset covers every
+   weight the site uses (400-700).
 
    font-display: optional is the point of this whole change. It gives the face
    a ~100ms block period and NO swap period: if the file has not arrived, the

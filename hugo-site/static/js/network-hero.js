@@ -38,7 +38,7 @@
     put:       'circle',
     get:       'diamond',
     update:    'triangle',
-    subscribe: 'circle',
+    subscribe: 'ring',
   };
 
   // --- Theme detection ---
@@ -156,11 +156,11 @@
       // update_broadcast (~45%), connect (~27%), subscribe (~18%), get (~8%), put (~2%)
       var r2 = rand();
       var typeIdx;
-      if (r2 < 0.40) typeIdx = 3;      // update (purple triangles - most common)
-      else if (r2 < 0.62) typeIdx = 0;  // connect (cyan circles)
-      else if (r2 < 0.80) typeIdx = 4;  // subscribe (pink circles)
-      else if (r2 < 0.95) typeIdx = 2;  // get (green diamonds)
-      else typeIdx = 1;                  // put (amber circles - rarest)
+      if (r2 < 0.40) typeIdx = 3;      // update (accent triangles - most common)
+      else if (r2 < 0.62) typeIdx = 0;  // connect (node-colour circles)
+      else if (r2 < 0.80) typeIdx = 4;  // subscribe (hollow route-colour rings)
+      else if (r2 < 0.95) typeIdx = 2;  // get (success-green diamonds)
+      else typeIdx = 1;                  // put (warning-amber circles - rarest)
 
       var typeName = TYPE_NAMES[typeIdx];
 
@@ -382,6 +382,11 @@
           ctx.closePath();
           ctx.fill();
           ctx.restore();
+        } else if (p.style === 'ring') {
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 2.8, 0, Math.PI * 2);
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
         } else {
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, 2.5, 0, Math.PI * 2);

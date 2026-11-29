@@ -308,8 +308,9 @@
     min-width: 0;
     flex: 0 1 auto;
     font-size: 0.78rem;
-    /* #64748b measured 4.34:1 on this background, under the 4.5:1 AA bar for
-       text this size. It is chrome, but it is still rendered text. */
+    /* Chrome, but still rendered text at this size, so it uses --fn-muted,
+       which holds 4.5:1 on --fn-subtle in both schemes (an older #64748b
+       measured only 4.34:1 here). */
     color: var(--fn-muted);
     background: var(--fn-subtle);
     border: 1px solid var(--fn-border);
@@ -709,7 +710,7 @@ p.page-end-spacer {
 .bulma-button.custom-button span {
   position: relative;
   z-index: 1;
-  color: white;
+  color: var(--fn-on-accent);
 }
 
 /* Action + News two-column layout */
@@ -885,7 +886,7 @@ picture.app-screenshot {
 
 picture.app-screenshot img {
   border-radius: 12px;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--fn-text) 8%, transparent);
   border: 1px solid var(--fn-border);
   max-width: 100%;
   height: auto;
@@ -916,7 +917,7 @@ picture.app-screenshot img {
 
 @media (prefers-color-scheme: dark) {
   picture.app-screenshot img {
-    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
     border: 1px solid var(--fn-border);
   }
 }
@@ -1083,7 +1084,7 @@ picture.app-screenshot img {
 
 .funding-title {
   font-size: 2.5rem;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.03em;
   margin-bottom: 0.5rem;
   color: var(--fn-text);

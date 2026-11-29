@@ -43,9 +43,7 @@
 }
 
 .invite-container .invite-btn-primary:hover {
-    background: var(--fn-accent);
-    box-shadow: none;
-    transform: none;
+    background: var(--fn-accent-hover);
 }
 
 .invite-container .invite-link-btn {
@@ -60,11 +58,11 @@
 }
 
 .invite-container .invite-link-btn:hover {
-    background: var(--fn-success);
+    /* --fn-success has no hover token; mix it toward the text colour, which
+       darkens it in light mode and lifts it in dark mode, like --fn-accent-hover. */
+    background: color-mix(in srgb, var(--fn-success) 82%, var(--fn-text));
     color: var(--fn-on-accent);
     text-decoration: none;
-    box-shadow: none;
-    transform: none;
 }
 
 .invite-container .success-text {
@@ -95,22 +93,6 @@
         background-color: var(--fn-surface);
         border-color: color-mix(in srgb, var(--fn-accent) 20%, transparent);
         color: var(--fn-text);
-    }
-
-    /* Muted fill and a neutral shadow: the light-scheme #0066CC gradient and
-       its blue glow read as neon on the dark ground. */
-    .invite-container .invite-btn-primary {
-        background: var(--fn-accent);
-        box-shadow: none;
-    }
-
-    .invite-container .invite-btn-primary:hover {
-        background: var(--fn-accent);
-        box-shadow: none;
-    }
-
-    .invite-container .invite-link-btn {
-        box-shadow: none;
     }
 
     .invite-container .note {
