@@ -24,13 +24,12 @@ hostname = "gw1.freenet.org:31337"
 # reconnect regardless, and ring Location is address-derived) while making a peer
 # with a stale copy of this file fail a handshake against gw1.
 #
-# `native = true`: joiners on v0.2.167 or newer try a QUIC-native join here
-# first and fall back to the usual join on any failure. gw2 alone carries the
-# mark for a trial before phase D (UDP removal); gw1 stays unmarked as the
-# comparison. Rollback: delete this line. Releases older than v0.2.167 ignore it.
+# The QUIC-native join trial mark (`native = true`) was removed on 2026-11-29:
+# gw2 runs with transport-quic = "shadow", which does not admit native joins,
+# so every marked join timed out (up to 8 s) before falling back. Re-add the
+# mark only after the gateway's config admits native joins.
 [[gateways]]
 public_key = "keys/public.gw2.pem"
-native = true
 
 [gateways.address]
 hostname = "gw2.freenet.org:31338"
