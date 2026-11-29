@@ -1475,3 +1475,22 @@ picture.app-screenshot img {
     object-fit: cover;
     object-position: center bottom;
 }
+
+/* ---- Links inside running text ------------------------------------------
+   The design-language accent sits close to body text in lightness (1.8:1 in
+   light mode, 1.6:1 in dark), so colour alone no longer marks a link the way
+   the old #0066CC did. WCAG 1.4.1 then needs a non-colour cue: links in
+   paragraphs and list items get a quiet underline. Buttons styled as links
+   are excluded. */
+.content p a:not(.cta-button):not(.cta-secondary-btn):not(.button):not(.rv-btn),
+.content li a:not(.cta-button):not(.cta-secondary-btn):not(.button):not(.rv-btn) {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+    text-underline-offset: 0.2em;
+}
+
+.content p a:not(.cta-button):not(.cta-secondary-btn):not(.button):not(.rv-btn):hover,
+.content li a:not(.cta-button):not(.cta-secondary-btn):not(.button):not(.rv-btn):hover {
+    text-decoration-color: currentColor;
+}
