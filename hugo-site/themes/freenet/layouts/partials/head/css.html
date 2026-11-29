@@ -10,11 +10,16 @@
      variables that cannot be configured from a prebuilt stylesheet, which is
      what drove the navbar and container layout problems.
 
+     fn-tokens.css comes first: it is the shared Freenet design-language token
+     set (--fn-*), vendored unchanged. freenet.css maps the site's own role
+     variables onto it.
+
      toCSS is gone with it: neither file is Sass, so the site no longer needs
      the extended Hugo binary to build. */}}
+{{ $tokens := resources.Get "css/fn-tokens.css" }}
 {{ $base := resources.Get "css/base.css" }}
 {{ $theme := resources.Get "css/freenet.css" }}
-{{ $css := slice $base $theme | resources.Concat "css/freenet.css" }}
+{{ $css := slice $tokens $base $theme | resources.Concat "css/freenet.css" }}
 {{ if hugo.IsProduction }}
   {{ $css = $css | resources.Minify | resources.Fingerprint }}
 {{ else }}

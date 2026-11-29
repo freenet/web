@@ -1,10 +1,11 @@
-// Diagram colours: blues matched to the logo, with the site's muted accent
-// in the dark scheme (the logo's old full-saturation blue glowed on the dark
-// ground). Emphasis moves away from the background in both schemes and reads
-// as text there (>= 9.7:1); text is the site's heading colour.
+// Diagram colours from the Freenet design language (fn-tokens.css): base is
+// --fn-node, highlighted points are --fn-warning (a navy-on-navy emphasis
+// vanished at this dot size), and text is --fn-text. Repeated here as literals
+// because the drawing code needs RGB triplets for its alpha strokes; keep them
+// in step with the tokens.
 const SWS_BLUE = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
-    ? { base: '#79a7d6', emph: '#c0dbf4', rgb: '121, 167, 214', text: '#ebecf0' }
-    : { base: '#3a7bcb', emph: '#1d4176', rgb: '58, 123, 203', text: '#2e333d' };
+    ? { base: '#A9C6D0', emph: '#E5C184', rgb: '169, 198, 208', text: '#E7EFEE' }
+    : { base: '#30586B', emph: '#805719', rgb: '48, 88, 107', text: '#173442' };
 
 // Wait for D3.js to be available
 function waitForD3() {

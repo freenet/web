@@ -61,12 +61,12 @@
 
 <style>
   .freenet-blue {
-    background-color: #0066cc !important;
-    color: white !important;
+    background-color: var(--fn-accent) !important;
+    color: var(--fn-on-accent) !important;
   }
   .ghost-key-container {
-    background-color: #f5f5f5;
-    border: 1px solid #e0e0e0;
+    background-color: var(--fn-subtle);
+    border: 1px solid var(--fn-border);
     border-radius: 4px;
     padding: 20px;
     margin-bottom: 20px;
@@ -79,13 +79,13 @@
     width: 70ch;
     max-width: 100%;
     padding: 10px;
-    border: 1px solid #ccc;
+    border: 1px solid var(--fn-border);
     border-radius: 4px;
     font-family: monospace;
     font-size: 12px;
     resize: vertical;
-    background-color: #fff;
-    color: #333;
+    background-color: var(--fn-surface);
+    color: var(--fn-text);
     white-space: pre-wrap;
     word-break: break-all;
     display: block;
@@ -97,7 +97,7 @@
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    color: #999;
+    color: var(--fn-muted);
     font-size: 24px;
     pointer-events: none;
     opacity: 0.5;
@@ -115,61 +115,48 @@
   .gk-unsaved {
     margin-top: 1rem;
     padding: 0.875rem 1rem;
-    border: 2px solid #cc3300;
+    border: 2px solid var(--fn-danger);
     border-radius: 4px;
-    background-color: #fff4f0;
-    color: #661a00;
+    background-color: color-mix(in srgb, var(--fn-danger) 8%, transparent);
+    color: var(--fn-danger);
     line-height: 1.5;
   }
   .gk-saved {
     margin-top: 1rem;
     padding: 0.875rem 1rem;
-    border: 1px solid #339966;
+    border: 1px solid var(--fn-success);
     border-radius: 4px;
-    background-color: #f0fff7;
-    color: #14532d;
+    background-color: color-mix(in srgb, var(--fn-success) 8%, transparent);
+    color: var(--fn-success);
     line-height: 1.5;
   }
   .warning {
-    background-color: #fff3cd;
-    border: 1px solid #ffeeba;
+    background-color: color-mix(in srgb, var(--fn-warning) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--fn-warning) 40%, transparent);
     border-radius: 4px;
     padding: 10px;
     margin-top: 20px;
-    color: #856404;
+    color: var(--fn-warning);
   }
 
   @media (prefers-color-scheme: dark) {
     .freenet-blue {
-      background-color: #2e65a0 !important;
+      background-color: var(--fn-accent) !important;
     }
     .ghost-key-container {
-      background-color: #1c1f26;
-      border-color: rgba(255, 255, 255, 0.08);
+      background-color: var(--fn-surface);
+      border-color: var(--fn-border);
     }
     #combinedKey {
-      background-color: #15171b;
-      color: #e0e0e0;
-      border-color: rgba(255, 255, 255, 0.12);
+      background-color: var(--fn-canvas);
+      color: var(--fn-text);
+      border-color: var(--fn-border);
     }
     .textarea-overlay {
-      color: #666;
-    }
-    .gk-unsaved {
-      background-color: rgba(204, 51, 0, 0.12);
-      color: #ffd6cc;
-    }
-    .gk-saved {
-      background-color: rgba(51, 153, 102, 0.12);
-      color: #ccffe3;
-    }
-    .warning {
-      background-color: rgba(255, 243, 205, 0.1);
-      border-color: rgba(255, 238, 186, 0.2);
-      color: #ffd666;
+      color: var(--fn-muted);
     }
     .help {
-      color: #94a3b8;
+      color: var(--fn-muted);
     }
   }
 </style>

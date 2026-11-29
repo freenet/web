@@ -16,18 +16,20 @@
   const SPAWN_INTERVAL = 120;      // ms between particle spawns
   const MAX_PARTICLES = 60;
 
-  // Event type colours. These deliberately do NOT match the telemetry
-  // dashboard: the dashboard's ramp is tuned for a dense technical view with a
-  // legend, whereas here the hues are decorative (the homepage shows no key)
-  // and the saturated originals fluoresced against the dark ground.
+  // Event type colours, as design-language token NAMES rather than values: the
+  // values come from the page's CSS custom properties at draw time (see tok()),
+  // so the ring follows the site's light/dark tokens instead of carrying its
+  // own palette. These deliberately do NOT match the telemetry dashboard: that
+  // ramp is tuned for a dense technical view with a legend, whereas here the
+  // hues are decorative (the homepage shows no key). Shape, not just colour,
+  // distinguishes the types (STYLES below).
   const COLORS = {
-    connect:   '#84a9c9',
-    put:       '#c9a227',
-    get:       '#6fa88c',
-    update:    '#9990bd',
-    subscribe: '#b48a9f',
+    connect:   '--fn-node',
+    put:       '--fn-warning',
+    get:       '--fn-success',
+    update:    '--fn-accent',
+    subscribe: '--fn-route',
   };
-  const COLOR_LIST = Object.values(COLORS);
   const TYPE_NAMES = Object.keys(COLORS);
 
   // Particle shape styles per event type
@@ -36,7 +38,7 @@
     put:       'circle',
     get:       'diamond',
     update:    'triangle',
-    subscribe: 'circle',
+    subscribe: 'ring',
   };
 
   // --- Theme detection ---
@@ -44,11 +46,19 @@
     return window.matchMedia('(prefers-color-scheme: dark)').matches;
   }
 
-  function ringColor()   { return isDark() ? '#2b303a' : '#d0d8e0'; }
-  function peerColor()   { return isDark() ? '#79a7d6' : '#3f7fbf'; }
-  function gwColor()     { return isDark() ? '#c9922b' : '#b3801f'; }
-  function labelColor()  { return isDark() ? '#5b6472' : '#8090a0'; }
-  function innerRing()   { return isDark() ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.05)'; }
+  // Read a design-language token (e.g. '--fn-route') from the page. Falls back
+  // to a neutral grey if the stylesheet has not defined it.
+  function tok(name) {
+    var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return v || '#778F96';
+  }
+
+  // Drawn, not glowing: pale graphite on the dark ground, graphite and diluted
+  // ink on the light one. Hierarchy comes from line weight and opacity.
+  function ringColor()   { return tok('--fn-control-border'); }
+  function peerColor()   { return tok('--fn-node'); }
+  function labelColor()  { return tok('--fn-muted'); }
+  function innerRing()   { return tok('--fn-border'); }
 
   // --- Geometry helpers ---
   function locationToXY(loc) {
@@ -146,11 +156,11 @@
       // update_broadcast (~45%), connect (~27%), subscribe (~18%), get (~8%), put (~2%)
       var r2 = rand();
       var typeIdx;
-      if (r2 < 0.40) typeIdx = 3;      // update (purple triangles - most common)
-      else if (r2 < 0.62) typeIdx = 0;  // connect (cyan circles)
-      else if (r2 < 0.80) typeIdx = 4;  // subscribe (pink circles)
-      else if (r2 < 0.95) typeIdx = 2;  // get (green diamonds)
-      else typeIdx = 1;                  // put (amber circles - rarest)
+      if (r2 < 0.40) typeIdx = 3;      // update (accent triangles - most common)
+      else if (r2 < 0.62) typeIdx = 0;  // connect (node-colour circles)
+      else if (r2 < 0.80) typeIdx = 4;  // subscribe (hollow route-colour rings)
+      else if (r2 < 0.95) typeIdx = 2;  // get (success-green diamonds)
+      else typeIdx = 1;                  // put (warning-amber circles - rarest)
 
       var typeName = TYPE_NAMES[typeIdx];
 
@@ -180,15 +190,15 @@
       ctx.setLineDash([]);
     });
 
-    // Main ring
+    // Main ring: a fine pencil line, not a thick band.
     ctx.beginPath();
     ctx.arc(CENTER, CENTER, RADIUS, 0, Math.PI * 2);
     ctx.strokeStyle = ringColor();
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 1.25;
     ctx.stroke();
 
     // Location markers
-    ctx.font = '11px "JetBrains Mono", "SF Mono", "Fira Code", monospace';
+    ctx.font = '11px "IBM Plex Mono", ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = labelColor();
@@ -204,10 +214,8 @@
   function drawConnections(ctx, peers, connections) {
     ctx.lineWidth = 0.7;
     ctx.lineCap = 'round';
-    var dark = isDark();
-    var alpha = dark ? 0.16 : 0.13;
-
-    ctx.strokeStyle = dark ? 'rgba(121, 167, 214, ' + alpha + ')' : 'rgba(40, 90, 150, ' + alpha + ')';
+    ctx.strokeStyle = tok('--fn-route');
+    ctx.globalAlpha = isDark() ? 0.22 : 0.2;
     ctx.beginPath();
     for (var i = 0; i < connections.length; i++) {
       var c = connections[i];
@@ -219,33 +227,33 @@
       ctx.quadraticCurveTo(cp.x, cp.y, p2.x, p2.y);
     }
     ctx.stroke();
+    ctx.globalAlpha = 1;
   }
 
   // --- Draw peers ---
+  // Peers are small solid marks on the ring. There used to be a soft halo pass
+  // under each one; the design language rules out halos and luminous nodes.
+  // Gateways are ordinary peers on the same ring, set apart only by a hollow
+  // drawn circle around the dot, not by a separate colour or glow.
   function drawPeers(ctx, peers) {
     var large = peers.length > 60;
-    var glowR = large ? 4 : 6;
-    var dotR = large ? 2.2 : 3.5;
-    var gwGlowR = large ? 6 : 9;
-    var gwDotR = large ? 3.5 : 5;
-
-    // Glow pass
-    for (var i = 0; i < peers.length; i++) {
-      var p = peers[i];
-      ctx.beginPath();
-      ctx.arc(p.pos.x, p.pos.y, p.isGateway ? gwGlowR : glowR, 0, Math.PI * 2);
-      ctx.fillStyle = p.isGateway
-        ? 'rgba(201, 146, 43, 0.16)'
-        : (isDark() ? 'rgba(121, 167, 214, 0.07)' : 'rgba(63, 127, 191, 0.07)');
-      ctx.fill();
-    }
-    // Solid pass
+    var dotR = large ? 2 : 3.2;
+    var gwDotR = large ? 2.6 : 4;
+    var gwRingR = large ? 5 : 7;
+    var color = peerColor();
+    ctx.fillStyle = color;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
     for (var i = 0; i < peers.length; i++) {
       var p = peers[i];
       ctx.beginPath();
       ctx.arc(p.pos.x, p.pos.y, p.isGateway ? gwDotR : dotR, 0, Math.PI * 2);
-      ctx.fillStyle = p.isGateway ? gwColor() : peerColor();
       ctx.fill();
+      if (p.isGateway) {
+        ctx.beginPath();
+        ctx.arc(p.pos.x, p.pos.y, gwRingR, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     }
   }
 
@@ -288,7 +296,7 @@
       fromPos: fromPos,
       toPos: toPos,
       cp: controlPoint(peers[f.from].location, peers[f.to].location),
-      color: f.color,
+      color: tok(f.color),
       style: f.style,
       startTime: now,
       duration: PARTICLE_DURATION,
@@ -340,11 +348,11 @@
 
         var pt = quadBezier(p.fromPos, p.cp, p.toPos, eased);
 
-        // Trail
+        // Trail: a short traced pencil line behind the message, not a glow.
         var trailT = Math.max(0, eased - 0.15);
         var trailPt = quadBezier(p.fromPos, p.cp, p.toPos, trailT);
-        ctx.globalAlpha = alpha * 0.25;
-        ctx.lineWidth = 1.5;
+        ctx.globalAlpha = alpha * 0.45;
+        ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(trailPt.x, trailPt.y);
         ctx.lineTo(pt.x, pt.y);
@@ -374,6 +382,11 @@
           ctx.closePath();
           ctx.fill();
           ctx.restore();
+        } else if (p.style === 'ring') {
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 2.8, 0, Math.PI * 2);
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
         } else {
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, 2.5, 0, Math.PI * 2);
@@ -391,8 +404,9 @@
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '11px "Space Grotesk", "Outfit", system-ui, sans-serif';
-    ctx.fillStyle = isDark() ? 'rgba(230, 237, 243, 0.25)' : 'rgba(15, 23, 42, 0.2)';
+    ctx.font = '11px "Inter", system-ui, sans-serif';
+    ctx.fillStyle = tok('--fn-muted');
+    ctx.globalAlpha = 0.6;
     ctx.fillText('freenet', CENTER, CENTER);
     ctx.restore();
   }

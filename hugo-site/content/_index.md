@@ -1,5 +1,5 @@
 ---
-title: "Services without Servers"
+title: "A decentralized network for free people"
 date: 2024-06-11T00:00:00Z
 draft: false
 layout: "home"
@@ -8,7 +8,7 @@ layout: "home"
 <div class="hero-grid">
 <div class="hero-copy">
 
-<h1 class="title">Services without Servers</h1>
+<h1 class="title hero-display">A decentralized network for free people.</h1>
 
 Freenet is a peer-to-peer platform for apps that no company controls. Your computer becomes part of
 a global network, and the apps running on it can't be taken down, don't track you, and need no
@@ -66,8 +66,8 @@ decentralized group chat with no company in the middle.
 
 ## For Developers
 
-Build apps with familiar tools (Rust, TypeScript) that deploy to a global network. No servers to
-maintain, no cloud bills, no terms of service.
+Services without servers. Build apps with familiar tools (Rust, TypeScript) that deploy to a global
+network. No servers to maintain, no cloud bills, no terms of service.
 
 [Read the Tutorial →](/build/manual/tutorial/)
 

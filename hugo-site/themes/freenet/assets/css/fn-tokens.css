@@ -1,0 +1,102 @@
+/* Vendored unchanged from freenet/design-language styles/tokens.css at 3c79f3f
+   (pinned revision; the design-language repo is private, so nothing loads it at
+   runtime). Update by copying the file again, not by editing it here: site-specific
+   decisions belong in freenet.css, which maps the site's own variables onto these. */
+/* Freenet design language v0.1. Semantic colors, not raw mood-board swatches. */
+:root {
+  --fn-font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fn-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+  --fn-size-xs: .75rem;
+  --fn-size-sm: .875rem;
+  --fn-size-base: 1rem;
+  --fn-size-lg: 1.125rem;
+  --fn-size-xl: 1.375rem;
+  --fn-size-2xl: 1.75rem;
+  --fn-size-3xl: 2.25rem;
+  --fn-size-display: clamp(2.5rem, 5vw, 4.25rem);
+  --fn-leading: 1.55;
+  --fn-leading-heading: 1.15;
+  --fn-space-1: .25rem;
+  --fn-space-2: .5rem;
+  --fn-space-3: .75rem;
+  --fn-space-4: 1rem;
+  --fn-space-6: 1.5rem;
+  --fn-space-8: 2rem;
+  --fn-space-12: 3rem;
+  --fn-space-16: 4rem;
+  --fn-radius-sm: .375rem;
+  --fn-radius-md: .625rem;
+  --fn-radius-lg: .875rem;
+  --fn-duration-fast: 120ms;
+  --fn-duration-normal: 200ms;
+  --fn-ease: cubic-bezier(.2,.7,.2,1);
+  --fn-content-width: 72rem;
+}
+:root, [data-theme="light"] {
+  color-scheme: light;
+  --fn-canvas: #F7F8F6;
+  --fn-surface: #FFFFFF;
+  --fn-subtle: #EEF3F1;
+  --fn-raised: #FFFFFF;
+  --fn-text: #173442;
+  --fn-muted: #49616C;
+  --fn-border: #D0DCDB;
+  --fn-control-border: #778F96;
+  --fn-accent: #245F73;
+  --fn-accent-hover: #194B5D;
+  --fn-on-accent: #FFFFFF;
+  --fn-selected: #DCEAE9;
+  --fn-focus: #246D94;
+  --fn-success: #356347;
+  --fn-warning: #805719;
+  --fn-danger: #A03242;
+  --fn-route: #357E8A;
+  --fn-node: #30586B;
+  --fn-shadow: 0 4px 16px #1734420b;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --fn-canvas: #101E27;
+  --fn-surface: #172A34;
+  --fn-subtle: #1C333D;
+  --fn-raised: #203842;
+  --fn-text: #E7EFEE;
+  --fn-muted: #AABFC5;
+  --fn-border: #344E58;
+  --fn-control-border: #72929A;
+  --fn-accent: #90C7D2;
+  --fn-accent-hover: #B7DFE4;
+  --fn-on-accent: #102B37;
+  --fn-selected: #294955;
+  --fn-focus: #92D1E6;
+  --fn-success: #A5C99C;
+  --fn-warning: #E5C184;
+  --fn-danger: #F3A8AB;
+  --fn-route: #82B0AF;
+  --fn-node: #A9C6D0;
+  --fn-shadow: 0 4px 16px #0000001f;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+  --fn-canvas: #101E27;
+  --fn-surface: #172A34;
+  --fn-subtle: #1C333D;
+  --fn-raised: #203842;
+  --fn-text: #E7EFEE;
+  --fn-muted: #AABFC5;
+  --fn-border: #344E58;
+  --fn-control-border: #72929A;
+  --fn-accent: #90C7D2;
+  --fn-accent-hover: #B7DFE4;
+  --fn-on-accent: #102B37;
+  --fn-selected: #294955;
+  --fn-focus: #92D1E6;
+  --fn-success: #A5C99C;
+  --fn-warning: #E5C184;
+  --fn-danger: #F3A8AB;
+  --fn-route: #82B0AF;
+  --fn-node: #A9C6D0;
+    --fn-shadow: 0 4px 16px #0000001f;
+  }
+}
