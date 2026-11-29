@@ -8,7 +8,7 @@
      (a size-adjust tuned for Arial binding to whatever fontconfig substitutes;
      a wrong weight range silently suppressing bold).
 
-     Self-hosting removes the swap rather than tuning it. Both files are
+     Self-hosting removes the swap rather than tuning it. Both files (Inter and IBM Plex Mono) are
      preloaded so they are in flight alongside the stylesheet, and both faces
      are font-display: optional, so a face that has not arrived by first paint
      is not used for that page load and NEVER swaps in mid-view. That is what
@@ -18,8 +18,8 @@
      request from any page using THIS head. layouts/presentations/single.html
      is a standalone layout with its own head and still loads Inter from
      Google; it is not covered here. */}}
-<link rel="preload" href="{{ "fonts/outfit-latin.woff2" | relURL }}" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="{{ "fonts/source-sans-3-latin.woff2" | relURL }}" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{ "fonts/inter-latin.woff2" | relURL }}" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{ "fonts/ibm-plex-mono-400-latin.woff2" | relURL }}" as="font" type="font/woff2" crossorigin>
 {{/* Warm the connection to the Ghost Key API (DNS + TCP + TLS) on the pages
      that call it, so the first request (e.g. minting a River invite on /try/)
      doesn't pay connection setup on click. Same top-level site as the fetch, so

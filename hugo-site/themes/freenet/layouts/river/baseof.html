@@ -5,31 +5,18 @@
     {{ partial "head.html" . }}
     <style>
     /* ===== River landing page (scoped to .river-page; loads only on /river) ===== */
+    /* River page roles, mapped onto the Freenet design-language tokens
+       (fn-tokens.css). The tokens switch scheme on their own, so there is no
+       separate dark block. */
     .river-page{
-      --rv-brand:#0066CC; --rv-brand-deep:#004C99; --rv-brand-bright:#00a6ff;
-      --rv-band:#eef4fb; --rv-card:#ffffff;
-      /* --rv-ink-faint was #6b7a8d, which is 4.19:1 behind .rv-brand-tag and
-         4.38:1 behind .rv-shape-lbl - both 11px text, so both under the 4.5:1
-         AA floor. This darkens it to ~5:1 while staying clearly lighter than
-         --rv-ink-soft, so the three-step ink hierarchy is unchanged. */
-      --rv-ink:#0f1b2d; --rv-ink-soft:#48586b; --rv-ink-faint:#5f6d7f;
-      --rv-line:rgba(15,27,45,.09); --rv-brand-soft:rgba(0,102,204,.09); --rv-dot:#c8d2de;
-      --rv-shadow:0 1px 2px rgba(15,40,80,.05), 0 6px 18px rgba(15,40,80,.06);
-      --rv-shadow-l:0 12px 34px rgba(15,40,80,.12);
-    }
-    @media (prefers-color-scheme: dark){
-      .river-page{
-        --rv-band:#171b22; --rv-card:#1e222b;
-        --rv-ink:#f2f5f8; --rv-ink-soft:#aebccb; --rv-ink-faint:#93a2b3;
-        --rv-line:rgba(255,255,255,.10); --rv-brand:#79a7d6; --rv-brand-bright:#9dc0e2;
-        --rv-brand-soft:rgba(121,167,214,.14); --rv-dot:#3a424e;
-        --rv-shadow:0 1px 2px rgba(0,0,0,.4), 0 6px 18px rgba(0,0,0,.4);
-        --rv-shadow-l:0 14px 40px rgba(0,0,0,.55);
-      }
+      --rv-brand:var(--fn-accent); --rv-brand-deep:var(--fn-accent-hover); --rv-brand-bright:var(--fn-accent-hover);
+      --rv-band:var(--fn-subtle); --rv-card:var(--fn-surface);
+      --rv-ink:var(--fn-text); --rv-ink-soft:var(--fn-muted); --rv-ink-faint:var(--fn-muted);
+      --rv-line:var(--fn-border); --rv-brand-soft:color-mix(in srgb, var(--fn-accent) 10%, transparent); --rv-dot:var(--fn-border);
+      --rv-shadow:none;
+      --rv-shadow-l:0 12px 32px color-mix(in srgb, var(--fn-text) 10%, transparent);
     }
 
-    /* Non-heading text set in Outfit; headings get the same word-spacing in freenet.css. */
-    .rv-punch, .rv-btn, .rv-feat b, .rv-pv b, .rv-who, .rv-chip{ word-spacing:.1em; }
     .rv-wrap{ max-width:1080px; margin:0 auto; padding:0 22px; }
     .rv-section{ padding:4rem 0; }
     .rv-band{ padding:4rem 0; background:var(--rv-band); border-top:1px solid var(--rv-line); border-bottom:1px solid var(--rv-line); }
@@ -42,14 +29,9 @@
     .rv-center{ text-align:center; }
     .rv-center .rv-head-sub{ margin-left:auto; margin-right:auto; }
 
-    .rv-btn{ display:inline-flex; align-items:center; gap:.5rem; font-family:var(--font-display); font-weight:600; font-size:1.02rem; padding:.85rem 1.6rem; border-radius:10px; border:1.5px solid transparent; cursor:pointer; transition:transform .15s ease, box-shadow .15s ease, background .15s ease; text-decoration:none; }
-    .rv-btn:hover{ transform:translateY(-1px); }
-    .rv-btn-primary{ background:#0b6e33; color:#fff!important; box-shadow:0 4px 14px rgba(11,110,51,.28); }
-    .rv-btn-primary:hover{ background:#095a2a; color:#fff!important; }
-    @media (prefers-color-scheme: dark){
-      .rv-btn-primary{ background:#34d17f; color:#06251a!important; box-shadow:0 4px 14px rgba(0,0,0,.4); }
-      .rv-btn-primary:hover{ background:#28b86c; color:#06251a!important; }
-    }
+    .rv-btn{ display:inline-flex; align-items:center; gap:.5rem; min-height:44px; font-family:var(--font-display); font-weight:600; font-size:1.02rem; padding:.75rem 1.5rem; border-radius:var(--fn-radius-md); border:1px solid transparent; cursor:pointer; transition:background-color var(--fn-duration-fast) var(--fn-ease), border-color var(--fn-duration-fast) var(--fn-ease); text-decoration:none; }
+    .rv-btn-primary{ background:var(--fn-accent); color:var(--fn-on-accent)!important; }
+    .rv-btn-primary:hover{ background:var(--fn-accent-hover); color:var(--fn-on-accent)!important; }
     .rv-btn-ghost{ border-color:var(--rv-line); color:var(--rv-ink)!important; background:var(--rv-card); }
 
     /* hero */
@@ -164,9 +146,8 @@
     .rv-status-col{ background:var(--rv-card); border:1px solid var(--rv-line); border-radius:14px; padding:1.4rem 1.5rem; box-shadow:var(--rv-shadow); }
     .rv-status-t{ font-size:1.05rem; font-weight:600; margin:0 0 .8rem; display:flex; align-items:center; gap:.5rem; }
     .rv-status-t svg{ flex:0 0 auto; }
-    .rv-status-good{ color:#0b6e33; }
-    .rv-status-alpha{ color:#b45309; }
-    @media (prefers-color-scheme: dark){ .rv-status-good{ color:#34d17f; } .rv-status-alpha{ color:#fbbf24; } }
+    .rv-status-good{ color:var(--fn-success); }
+    .rv-status-alpha{ color:var(--fn-warning); }
     .rv-status-col ul{ margin:0; padding-left:1.15rem; }
     .rv-status-col li{ color:var(--rv-ink-soft); font-size:.96rem; margin:.4rem 0; line-height:1.45; }
     .rv-status-col li::marker{ color:var(--rv-ink-faint); }
@@ -177,19 +158,16 @@
     .rv-trust{ max-width:660px; margin:0 auto; text-align:center; background:var(--rv-card); border:1px solid var(--rv-line); border-radius:16px; padding:2.2rem 2rem; box-shadow:var(--rv-shadow); }
     .rv-trust-t{ font-family:var(--font-display); font-size:1.3rem; font-weight:700; margin:0 0 .7rem; color:var(--rv-ink); }
     .rv-trust-p{ color:var(--rv-ink-soft); margin:0; font-size:1.02rem; line-height:1.55; }
-    .rv-final-box{ background:linear-gradient(135deg,#0066CC,#004C99); color:#fff; border-radius:20px; padding:3.2rem 2rem; box-shadow:var(--rv-shadow-l); text-align:center; }
-    .rv-final-box .rv-h2{ color:#fff; }
-    .rv-final-box p{ color:rgba(255,255,255,.9); max-width:46ch; margin:.9rem auto 1.7rem; }
+    /* Solid accent panel, no gradient. Text and buttons use --fn-on-accent, so
+       the panel inverts correctly in both schemes (deep teal + white in light,
+       sea-glass + deep ink in dark). */
+    .rv-final-box{ background:var(--fn-accent); color:var(--fn-on-accent); border-radius:var(--fn-radius-lg); padding:3.2rem 2rem; text-align:center; }
+    .rv-final-box .rv-h2{ color:var(--fn-on-accent); }
+    .rv-final-box p{ color:var(--fn-on-accent); opacity:.9; max-width:46ch; margin:.9rem auto 1.7rem; }
     .rv-final-cta{ display:flex; gap:.8rem; justify-content:center; flex-wrap:wrap; }
-    .rv-btn-oncolor{ background:#fff; color:#0066CC!important; }
-    .rv-btn-oncolor:hover{ color:#004C99!important; }
-    .rv-btn-ghost-oncolor{ background:transparent; border-color:rgba(255,255,255,.55); color:#fff!important; }
-    /* The #0066CC panel is the largest high-chroma block on the dark page; mute it. */
-    @media (prefers-color-scheme: dark){
-      .rv-final-box{ background:linear-gradient(135deg,#2e65a0,#2a5180); }
-      .rv-btn-oncolor{ color:#2e65a0!important; }
-      .rv-btn-oncolor:hover{ color:#2a5180!important; }
-    }
+    .rv-btn-oncolor{ background:var(--fn-on-accent); color:var(--fn-accent)!important; }
+    .rv-btn-oncolor:hover{ color:var(--fn-accent-hover)!important; }
+    .rv-btn-ghost-oncolor{ background:transparent; border-color:color-mix(in srgb, var(--fn-on-accent) 60%, transparent); color:var(--fn-on-accent)!important; }
 
     @media (prefers-reduced-motion: reduce){ .river-page *{ transition:none!important; } }
     </style>
