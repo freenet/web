@@ -31,7 +31,8 @@ contracts, delegates, and UI for Freenet apps. The plugin also bundles `local-de
 development skills.
 
 Other coding agents can read the skill directly with no install: point yours at
-[SKILL.md](https://raw.githubusercontent.com/freenet/freenet-agent-skills/main/skills/dapp-builder/SKILL.md).
+[SKILL.md](https://raw.githubusercontent.com/freenet/freenet-agent-skills/main/skills/dapp-builder/SKILL.md);
+the `references/` files it names are in a `references/` folder next to it.
 
 ## Developer Tools
 
