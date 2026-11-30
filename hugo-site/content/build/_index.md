@@ -30,6 +30,9 @@ This installs the `freenet` plugin, whose `dapp-builder` skill guides you throug
 contracts, delegates, and UI for Freenet apps. The plugin also bundles `local-dev` and other
 development skills.
 
+Other coding agents can read the skill directly with no install: point yours at
+[SKILL.md](https://raw.githubusercontent.com/freenet/freenet-agent-skills/main/skills/dapp-builder/SKILL.md).
+
 ## Developer Tools
 
 [![GitHub](https://img.shields.io/badge/GitHub-freenet--core-blue?logo=github)](https://github.com/freenet/freenet-core)
