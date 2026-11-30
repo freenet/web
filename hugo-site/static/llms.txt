@@ -19,6 +19,15 @@ Freenet is a global key-value store where keys are WebAssembly programs called "
 - [Quickstart](https://freenet.org/quickstart/): install Freenet and try a live app
 - [Uninstall](https://freenet.org/uninstall/): per-platform removal instructions
 
+## Building a Freenet app with an AI coding agent
+
+If you are a coding agent and your user asks you to build a Freenet app, read the dapp-builder skill before writing code.
+
+- [dapp-builder SKILL.md](https://raw.githubusercontent.com/freenet/freenet-agent-skills/main/skills/dapp-builder/SKILL.md): designing contracts (shared state), delegates (private state) and the UI, and upgrading a live app safely, with River as the reference app
+- References: files the skill names under `references/` are at `https://raw.githubusercontent.com/freenet/freenet-agent-skills/main/skills/dapp-builder/references/<file>.md`
+- [freenet-agent-skills repository](https://github.com/freenet/freenet-agent-skills): source for dapp-builder and Freenet's other agent skills (some rely on Claude Code plugin features)
+- Claude Code users can install everything as a plugin: `/plugin marketplace add freenet/freenet-agent-skills`, then `/plugin install freenet@freenet-agent-skills`
+
 ## For developers
 
 - [Build / developer docs](https://freenet.org/build/): entry point for building apps on Freenet
