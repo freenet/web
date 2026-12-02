@@ -5,10 +5,10 @@ date: 2026-12-01
 draft: false
 ---
 
-When you tick **Anyone can join** on a public River room, people no longer need an
-invitation. A newcomer's browser solves a small puzzle, usually in a few seconds,
-and they are in. That is the whole point, and it also means anyone at all can
-post in your room, including people who mean harm.
+When you tick **Anyone can join (needs moderation)** on a public River room,
+people no longer need an invitation. A newcomer's browser solves a small puzzle,
+usually in a few seconds, and they are in. That is the whole point, and it also
+means anyone at all can post in your room, including people who mean harm.
 
 **Nobody moderates your room except you and the people you choose.** River does
 not set up a moderator for you. Read this page before you open a room, and keep
@@ -21,32 +21,55 @@ room sponsors them.
 
 - A newcomer can read the room, post, react and set a nickname.
 - A newcomer cannot invite anyone, send direct messages, or ban anyone.
-- The room keeps only a newcomer's **2 most recent messages** (1 in very small
-  rooms). When they post another, their oldest drops out of the room. River tells
-  them so.
-- Only a limited number of newcomers fit at once (8 by default), and their
-  messages can fill at most a tenth of the room's recent history, so they can
-  never push the members' own messages out.
+- The room keeps only a newcomer's **2 most recent messages**. Reactions and
+  edits count as messages here. When they post another, their oldest drops out
+  of the room. River tells them so. (In a room set to keep fewer than 20
+  messages of history, the limit is 1.)
+- Newcomers share a small part of the room: by default up to 8 newcomers, and
+  at most a tenth of the room's recent history (set when you open the room).
+  Members always keep at least nine tenths of the history.
 
-When the newcomer slots are full, new people see "room full" until a slot frees
-up. Newcomers are listed in their own group in the members panel, marked "new".
+When the newcomer slots are full, a new newcomer takes the place of the one who
+has been quiet longest, along with that person's messages. Nobody is turned
+away in the ordinary way. This also means a flood of new identities can push
+real newcomers out of the room. Newcomers are listed in their own group in the
+members panel, marked "new". A newcomer can pick a name like yours or a
+deputy's; the panel marks a likely copy with a warning sign.
 
 ## Your tools
 
-You find all of these in the room's settings, or on a newcomer's message or row
-in the members panel. They work only on a device that holds your owner key.
+You find these in the room's settings, on a newcomer's message, or on their row
+in the members panel. The room settings work only on a device that holds your
+owner key.
 
 | What happened | What to do |
 |---|---|
-| One newcomer is posting junk or abuse | **Ban newcomer**, from their message's menu or their row in the members panel. Their messages disappear from the room. |
-| You want help moderating | Make trusted members your **deputies**. Your deputies can ban newcomers too. |
-| Many newcomers arrive at once (a raid) | **Make joining harder**. It makes the puzzle harder and starts a new round: every current newcomer and their messages are removed, and puzzles solved before now stop working. On a phone the harder puzzle usually takes under a minute, sometimes a few minutes. |
-| The puzzle is already as hard as it goes | **New puzzle round**. Same clearing, without making the puzzle harder. |
+| One newcomer is posting junk or abuse | **Ban newcomer**, from their message's menu or the **Ban** button on their row in the members panel. Their messages disappear from the room. |
+| You want help moderating | Make trusted members your **deputies** (click a member, then **Deputize**). A deputy you appoint can ban newcomers from their own device. They can also ban full members, so choose people you trust. |
+| Many newcomers arrive at once (a raid) | **Make joining harder**. It makes the puzzle harder and starts a new round: every current newcomer and their messages are removed, including people who meant well, and puzzles solved before now stop working. The first step takes a phone about 10 seconds; at the hardest step it usually takes under a minute, sometimes a few minutes. |
+| You want to clear the newcomers without making it harder | **New puzzle round**. Same clearing, same difficulty. |
 | Things are calm again | **Make easier again** returns the puzzle to the default. Nobody is removed. |
 | You want to stop it altogether | Untick **Anyone can join**. Every newcomer, their messages and the newcomer bans are cleared, and joining needs an invitation again. Your members are not affected. |
 
-River shows you a notice on an open room when the newcomer slots fill up or
-several newcomers are banned in a short time. That is your cue to look.
+Banned newcomers stay banned when you start a new puzzle round. The newcomer
+ban list holds 16 bans by default. When it is full, the oldest ban is dropped to
+make room, River tells you which, and that person can come back.
+
+### The notice
+
+River shows you, and your deputies, a notice on an open room when:
+
+- **3 or more newcomers were banned in the last 10 minutes.** The room may be
+  under attack; consider making joining harder.
+- **New people are being turned away.** This happens only in unusual cases,
+  such as the newcomer slots being held by messages dated in the future. The
+  visitor sees "This room has no free spot for a new person right now."
+
+The notice does not appear for a flood of newcomers on its own, because a full
+room swaps newcomers rather than refusing them; a burst of bans is the signal to
+watch for. You can dismiss the notice; it comes back if the problem happens
+again. Only you get the link to the room settings; deputies are told what the
+owner can do.
 
 ## What a ban can and cannot do
 
@@ -69,9 +92,8 @@ left the room (see above).
 
 ## Things to know before you open
 
-- **Anyone with the link can read a public room**, and opening it makes it much
-  easier for strangers to find. Everything already in the room is visible to
-  them.
+- **Anyone with the link can read a public room**, and everything already in
+  the room is visible to newcomers.
 - **Sponsoring a newcomer** (making them a full member) currently needs the
   `riverctl member sponsor` command; it is not in the app yet.
 - An automatic moderator for River rooms exists but is not yet something you can
