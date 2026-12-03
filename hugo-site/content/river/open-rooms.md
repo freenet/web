@@ -51,7 +51,8 @@ owner key.
 | Things are calm again | **Make easier again** returns the puzzle to the default. Nobody is removed. |
 | You want to stop it altogether | Untick **Anyone can join**. Every newcomer, their messages and the newcomer bans are cleared, and joining needs an invitation again. Your members are not affected. |
 
-Banned newcomers stay banned when you start a new puzzle round. The newcomer
+Opening a room raises its member ban limit to at least 100. Banned newcomers
+stay banned when you start a new puzzle round. The newcomer
 ban list holds 16 bans by default. When it is full, the oldest ban is dropped to
 make room, River tells you which, and that person can come back.
 
