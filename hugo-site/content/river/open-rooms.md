@@ -59,15 +59,19 @@ make room, River tells you which, and that person can come back.
 
 River shows you, and your deputies, a notice on an open room when:
 
+- **Many newcomers are being pushed out.** At default settings that is 17 or
+  more different newcomers pushed out of the slots in 10 minutes: a sign of
+  a flood of new identities crowding out real newcomers. A few newcomers
+  chatting back and forth do not trigger it.
 - **3 or more newcomers were banned in the last 10 minutes.** The room may be
   under attack; consider making joining harder.
 - **New people are being turned away.** This happens only in unusual cases,
   such as the newcomer slots being held by messages dated in the future. The
   visitor sees "This room has no free spot for a new person right now."
 
-The notice does not appear for a flood of newcomers on its own, because a full
-room swaps newcomers rather than refusing them; a burst of bans is the signal to
-watch for. You can dismiss the notice; it comes back if the problem happens
+River can only count what it sees while the room is open on your screen, so a
+flood that happens while the room is in a background tab may show up late or
+not at all. You can dismiss the notice; it comes back if the problem happens
 again. Only you get the link to the room settings; deputies are told what the
 owner can do.
 
