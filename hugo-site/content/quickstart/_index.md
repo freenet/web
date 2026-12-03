@@ -64,6 +64,9 @@ routers support this without configuration. Strict corporate firewalls may block
 yours does, the [browser version](/try/) usually still works, since it reaches the network over HTTPS
 through a peer we host.
 
+**Using too much disk or bandwidth?** See [data locations and resource limits](/configuration/) for
+where Freenet stores things and how to cap what the peer uses.
+
 Need to remove Freenet? See the [uninstall guide](/uninstall/).
 
 ## What's Next?

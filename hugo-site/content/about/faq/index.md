@@ -367,6 +367,17 @@ running it, also manually remove `%LOCALAPPDATA%\Freenet\bin`,
 The [Uninstall guide](/uninstall/) has the full per-platform manual-fallback snippets (Linux
 systemd, macOS launchd, Windows PowerShell) for when the binary is missing or broken.
 
+# Where does Freenet store data, and how do I limit what it uses? {#where-does-freenet-store-data}
+
+On macOS data and configuration live in
+`~/Library/Application Support/The-Freenet-Project-Inc.Freenet`, with logs in
+`~/Library/Logs/freenet`. On Linux it's `~/.local/share/freenet` for data and `~/.config/freenet`
+for configuration. On Windows it's under `%LOCALAPPDATA%\The Freenet Project Inc\Freenet`.
+
+You can limit upload speed from your peer's dashboard. Disk, memory and connection limits are set in
+`config.toml`. The [data locations and resource limits](/configuration/) page lists the settings,
+their defaults, and an example for a peer that should stay out of your way.
+
 # Why does the Freenet project use and mention AI tools? {#why-does-the-freenet-project-use-and-mention-ai-tools}
 
 Freenet does not require AI, depend on AI, or embed AI into the platform. Users and contributors can
