@@ -259,3 +259,10 @@ that the new version is strictly greater than the current version. The state syn
 The contract source code is in the
 [freenet-website-contract](https://github.com/freenet/freenet-core/tree/main/crates/website-contract)
 crate.
+
+---
+
+## Next: Use Your Own Domain
+
+To serve your site at an address like `https://www.example.com/`, see
+[Use Your Own Domain](/build/manual/custom-domains/).
