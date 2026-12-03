@@ -160,8 +160,8 @@ An app on a custom domain cannot use these paths, which the proxy keeps for itse
 `_freenet.` followed by the full hostname. Some providers append your domain automatically, so
 entering the full name creates `_freenet.www.example.com.example.com`. Compare with the `dig`
 output above. For `www.example.com` the name is `_freenet.www`, not `_freenet`, and not `www`
-itself. New records can take a few minutes to propagate. The proxy remembers a failed check for
-about a minute, so after fixing a record, wait a minute before checking again.
+itself. New records can take a few minutes to propagate. The verification page always checks afresh,
+but the site itself can keep a failed answer for about a minute after you fix a record.
 
 **The domain does not point at the proxy.** The CNAME or alias record is missing or wrong. If your
 DNS provider also runs a CDN or proxy in front of your domain (for example Cloudflare's orange
