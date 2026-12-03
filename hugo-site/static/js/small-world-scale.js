@@ -1,3 +1,12 @@
+// Diagram colours from the Freenet design language (fn-tokens.css): base is
+// --fn-node, highlighted points are --fn-warning (a navy-on-navy emphasis
+// vanished at this dot size), and text is --fn-text. Repeated here as literals
+// because the drawing code needs RGB triplets for its alpha strokes; keep them
+// in step with the tokens.
+const SWS_BLUE = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
+    ? { base: '#A9C6D0', emph: '#E5C184', rgb: '169, 198, 208', text: '#E7EFEE' }
+    : { base: '#30586B', emph: '#805719', rgb: '48, 88, 107', text: '#173442' };
+
 // Wait for D3.js to be available
 function waitForD3() {
     return new Promise((resolve) => {
@@ -109,7 +118,7 @@ waitForD3().then(() => {
         const renderStep = Math.max(1, Math.floor(peers.length / renderLimit));
         
         // Draw a subset of links
-        ctx.strokeStyle = 'rgba(0, 127, 255, 0.3)';
+        ctx.strokeStyle = `rgba(${SWS_BLUE.rgb}, 0.3)`;
         links.forEach((link, i) => {
             if (i % renderStep === 0) {
                 ctx.beginPath();
@@ -120,7 +129,7 @@ waitForD3().then(() => {
         });
 
         // Draw a subset of nodes
-        ctx.fillStyle = '#007FFF';
+        ctx.fillStyle = SWS_BLUE.base;
         peers.forEach((peer, i) => {
             if (i % renderStep === 0) {
                 ctx.beginPath();
@@ -130,7 +139,7 @@ waitForD3().then(() => {
         });
 
         // Show network size and connection count
-        ctx.fillStyle = '#007FFF';
+        ctx.fillStyle = SWS_BLUE.emph;
         ctx.textAlign = 'center';
         ctx.font = '14px Arial';
         ctx.fillText(`Network Size: ${numPeers} nodes`, width/2, height - 10);
@@ -317,7 +326,7 @@ waitForD3().then(() => {
         // Create elements that will be updated
         pathElement = chartG.append('path')
             .attr('fill', 'none')
-            .attr('stroke', '#007FFF')
+            .attr('stroke', SWS_BLUE.base)
             .attr('stroke-width', 1.5);
             
         pointElements = chartG.append('g')
@@ -346,7 +355,7 @@ waitForD3().then(() => {
             .attr('cx', d => xScale(d.numPeers))
             .attr('cy', d => yScale(d.pathLength))
             .attr('r', 3)
-            .style('fill', '#007FFF');
+            .style('fill', SWS_BLUE.base);
             
         points.exit().remove();
 

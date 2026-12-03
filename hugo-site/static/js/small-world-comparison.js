@@ -1,3 +1,12 @@
+// Diagram colours from the Freenet design language (fn-tokens.css): base is
+// --fn-node, highlighted points are --fn-warning (a navy-on-navy emphasis
+// vanished at this dot size), and text is --fn-text. Repeated here as literals
+// because the drawing code needs RGB triplets for its alpha strokes; keep them
+// in step with the tokens.
+const SWC_BLUE = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
+    ? { base: '#A9C6D0', emph: '#E5C184', rgb: '169, 198, 208', text: '#E7EFEE' }
+    : { base: '#30586B', emph: '#805719', rgb: '48, 88, 107', text: '#173442' };
+
 // Wait for D3.js to be available
 function waitForD3() {
     return new Promise((resolve) => {
@@ -190,14 +199,14 @@ waitForD3().then(() => {
             ctx.beginPath();
             ctx.moveTo(source.x, source.y);
             ctx.lineTo(target.x, target.y);
-            ctx.strokeStyle = 'rgba(0, 127, 255, 0.1)';
+            ctx.strokeStyle = `rgba(${SWC_BLUE.rgb}, 0.1)`;
             ctx.stroke();
         });
         
         // Draw path if exists
         if (path) {
             ctx.beginPath();
-            ctx.strokeStyle = '#007FFF';
+            ctx.strokeStyle = SWC_BLUE.base;
             ctx.lineWidth = 2;
             for (let i = 0; i < path.length - 1; i++) {
                 const source = network.nodes[path[i]];
@@ -214,8 +223,8 @@ waitForD3().then(() => {
             ctx.beginPath();
             ctx.arc(node.x, node.y, 2, 0, 2 * Math.PI);
             ctx.fillStyle = path && (path[0] === i || path[path.length - 1] === i) 
-                ? '#0052cc' 
-                : '#007FFF';
+                ? SWC_BLUE.emph 
+                : SWC_BLUE.base;
             ctx.fill();
         });
     }
@@ -321,7 +330,7 @@ waitForD3().then(() => {
             .attr('transform', `translate(0,${height})`)
             .call(d3.axisBottom(x))
             .append('text')
-            .attr('fill', '#000')
+            .attr('fill', SWC_BLUE.text)
             .attr('x', width / 2)
             .attr('y', 35)
             .attr('text-anchor', 'middle')
@@ -330,7 +339,7 @@ waitForD3().then(() => {
         svg.append('g')
             .call(d3.axisLeft(y))
             .append('text')
-            .attr('fill', '#000')
+            .attr('fill', SWC_BLUE.text)
             .attr('transform', 'rotate(-90)')
             .attr('y', -45)
             .attr('x', -height / 2)
@@ -356,7 +365,7 @@ waitForD3().then(() => {
             .attr('cx', d => x(d.x))
             .attr('cy', d => y(d.y))
             .attr('r', 6)
-            .attr('fill', (d, i) => i === 0 ? '#4292c6' : '#08519c')
+            .attr('fill', (d, i) => i === 0 ? SWC_BLUE.base : SWC_BLUE.emph)
             .style('opacity', 0.80);
 
         // Add labels
@@ -365,7 +374,7 @@ waitForD3().then(() => {
             .attr('y', d => y(d.y) + 5)
             .text((d, i) => i === 0 ? 'Small World' : 'Random')
             .attr('font-size', '12px')
-            .attr('fill', (d, i) => i === 0 ? '#4292c6' : '#08519c');
+            .attr('fill', SWC_BLUE.text);
 
 
     }

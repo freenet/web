@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use axum::{
     extract::{ConnectInfo, Path, State},
+    http::HeaderMap,
     http::{header::CONTENT_TYPE, HeaderValue, Method, StatusCode},
     response::{IntoResponse, Json},
     routing::{get, post},
@@ -17,12 +18,13 @@ use log::{error, info, warn};
 use serde::{Deserialize, Serialize};
 use stripe::{Client, Currency, PaymentIntent, PaymentIntentId};
 
-use crate::delegates::get_notary;
+use crate::delegates::{current_notary, quoted_notary, NOTARY_PERIOD_METADATA_KEY};
 use crate::handle_sign_cert::{
     sign_certificate, CertificateError, SignCertificateRequest, SignCertificateResponse,
 };
 use crate::invite;
 use crate::invite_pow::{PowChallenge, PowChallengeResponse, PowError, PowManager};
+use crate::payment_claim::is_payment_intent_id;
 use crate::rate_limit::{
     AggregateBucket, RateLimiter, DEFAULT_GLOBAL_INVITES_PER_HOUR, GLOBAL_WINDOW_MINUTES,
     MAX_INVITES_PER_WINDOW,
@@ -46,21 +48,39 @@ pub struct InviteState {
 }
 
 impl InviteState {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         rate_limit_file: PathBuf,
         tor_exit_cache: Option<PathBuf>,
         global_invites_per_hour: Option<usize>,
+        invites_per_ip_per_day: Option<usize>,
         pow_base_difficulty: u8,
         room_owner_vk: VerifyingKey,
         inviter_signing_key: SigningKey,
         room_name: String,
     ) -> Self {
-        let rate_limiter = Arc::new(RateLimiter::new(rate_limit_file, 24));
+        let rate_limiter = Arc::new(
+            RateLimiter::new(rate_limit_file, 24)
+                .with_max_per_window(invites_per_ip_per_day.unwrap_or(MAX_INVITES_PER_WINDOW)),
+        );
+        let invites_per_ip = rate_limiter.max_per_window();
+        if invites_per_ip != MAX_INVITES_PER_WINDOW {
+            warn!(
+                "INVITES_PER_IP_PER_DAY is {invites_per_ip}, not the default of \
+                 {MAX_INVITES_PER_WINDOW}. Remove it from the unit file if this is left over."
+            );
+        }
+        // This wording is a contract: tests/invite_limit_env.rs and the verify
+        // step in rust/api/README.md both match it. Change them together.
+        info!("Per-IP invite limit: {invites_per_ip} per 24 hours");
         let tor_exits = Arc::new(TorExitList::new(tor_exit_cache));
         let recent_ages = match rate_limiter.recent_events(GLOBAL_WINDOW_MINUTES) {
             // Seed only traffic the new policy would have admitted. Otherwise
             // a pre-deploy Tor wave consumes legitimate global headroom even
             // though every equivalent request is blocked after the restart.
+            // The filter matches IPv4 keys and exact-address legacy IPv6 keys
+            // only: IPv6 keys recorded since prefix keying are /64 prefixes,
+            // which do not normally equal a listed exit address.
             Ok(events) => events
                 .into_iter()
                 .filter_map(|(ip, age)| (!tor_exits.is_exit(&ip)).then_some(age))
@@ -150,15 +170,29 @@ async fn sign_certificate_route(
                         status: StatusCode::BAD_REQUEST.as_u16(),
                     })))
                 },
+                CertificateError::NotaryMismatch => {
+                    Err((StatusCode::CONFLICT, Json(ErrorResponse {
+                        error: "This page prepared your key against a different notary certificate than your payment was quoted. Reload the page to try again; your donation has not been used.".to_string(),
+                        status: StatusCode::CONFLICT.as_u16(),
+                    })))
+                },
+                CertificateError::InvalidPaymentIntentId => {
+                    Err((StatusCode::BAD_REQUEST, Json(ErrorResponse {
+                        error: "Invalid payment reference".to_string(),
+                        status: StatusCode::BAD_REQUEST.as_u16(),
+                    })))
+                },
                 CertificateError::CertificateAlreadySigned => {
                     Err((StatusCode::CONFLICT, Json(ErrorResponse {
                         error: "Certificate has already been signed for this payment.".to_string(),
                         status: StatusCode::CONFLICT.as_u16(),
                     })))
                 },
-                CertificateError::KeyError(msg) => {
+                CertificateError::KeyError(_) => {
+                    // The detail (server paths, metadata values) is logged
+                    // above; the client only needs to know it was ours.
                     Err((StatusCode::INTERNAL_SERVER_ERROR, Json(ErrorResponse {
-                        error: format!("Key error: {}", msg),
+                        error: "The server could not load its signing key. Your donation has not been used; please try again later.".to_string(),
                         status: StatusCode::INTERNAL_SERVER_ERROR.as_u16(),
                     })))
                 },
@@ -175,7 +209,9 @@ async fn sign_certificate_route(
 
 #[derive(Debug)]
 pub enum DonationError {
-    InvalidCurrency,
+    /// The request's PaymentIntent id is not well-formed.
+    InvalidPaymentIntentId,
+    NotFound(&'static str),
     StripeError(stripe::StripeError),
     EnvError(std::env::VarError),
     OtherError(String),
@@ -184,7 +220,10 @@ pub enum DonationError {
 impl IntoResponse for DonationError {
     fn into_response(self) -> axum::response::Response {
         let (status, error_message) = match self {
-            DonationError::InvalidCurrency => (StatusCode::BAD_REQUEST, "Invalid currency"),
+            DonationError::InvalidPaymentIntentId => {
+                (StatusCode::BAD_REQUEST, "Invalid payment reference")
+            }
+            DonationError::NotFound(what) => (StatusCode::NOT_FOUND, what),
             DonationError::StripeError(e) => {
                 error!("Stripe error: {:?}", e);
                 (StatusCode::INTERNAL_SERVER_ERROR, "Stripe error occurred")
@@ -224,8 +263,20 @@ async fn create_donation(
 
     let currency = Currency::USD;
 
+    let amount_dollars = request.amount / 100;
+
+    // Quote the current notary and record which one on the PaymentIntent, so
+    // /sign-certificate signs with the pair this certificate belongs to.
+    let notary = current_notary(amount_dollars as u64).map_err(|e| {
+        error!("Error getting notary: {:?}", e);
+        DonationError::OtherError("Error getting notary".to_string())
+    })?;
+
     let mut metadata = HashMap::new();
     metadata.insert("donation_type".to_string(), "freenet".to_string());
+    if let Some(period) = &notary.period {
+        metadata.insert(NOTARY_PERIOD_METADATA_KEY.to_string(), period.clone());
+    }
 
     let params = stripe::CreatePaymentIntent {
         amount: request.amount,
@@ -273,14 +324,7 @@ async fn create_donation(
 
     info!("Payment intent created successfully");
 
-    let amount_dollars = request.amount / 100;
-
-    let (notary_certificate, _) = get_notary(amount_dollars as u64).map_err(|e| {
-        error!("Error getting notary: {:?}", e);
-        DonationError::OtherError("Error getting notary".to_string())
-    })?;
-
-    let cert_base64 = notary_certificate.to_base64().unwrap();
+    let cert_base64 = notary.certificate.to_base64().unwrap();
 
     match intent.client_secret {
         Some(secret) => Ok(Json(DonationResponse {
@@ -309,13 +353,35 @@ async fn update_donation(
 ) -> Result<Json<DonationResponse>, DonationError> {
     info!("Received update-donation request: {:?}", request);
 
+    // Accept only well-formed PaymentIntent ids, before any Stripe call.
+    if !is_payment_intent_id(&request.payment_intent_id) {
+        return Err(DonationError::InvalidPaymentIntentId);
+    }
+
     let secret_key = std::env::var("STRIPE_SECRET_KEY").map_err(DonationError::EnvError)?;
     let client = Client::new(&secret_key);
 
     let payment_intent_id = PaymentIntentId::from_str(&request.payment_intent_id)
-        .map_err(|_| DonationError::InvalidCurrency)?;
+        .map_err(|_| DonationError::InvalidPaymentIntentId)?;
+
+    let amount_dollars = request.amount / 100;
+
+    // The browser replaces its stored certificate with the one returned here,
+    // so re-quote and re-record the period in the same update as the amount.
+    // An empty value deletes the key, i.e. the flat files.
+    let notary = current_notary(amount_dollars as u64).map_err(|e| {
+        error!("Error getting notary: {:?}", e);
+        DonationError::OtherError("Error getting notary".to_string())
+    })?;
+    let mut metadata = HashMap::new();
+    metadata.insert(
+        NOTARY_PERIOD_METADATA_KEY.to_string(),
+        notary.period.clone().unwrap_or_default(),
+    );
+
     let params = stripe::UpdatePaymentIntent {
         amount: Some(request.amount),
+        metadata: Some(metadata),
         ..Default::default()
     };
 
@@ -325,14 +391,7 @@ async fn update_donation(
 
     info!("Payment intent updated successfully");
 
-    let amount_dollars = request.amount / 100;
-
-    let (notary_certificate, _) = get_notary(amount_dollars as u64).map_err(|e| {
-        error!("Error getting notary: {:?}", e);
-        DonationError::OtherError("Error getting notary".to_string())
-    })?;
-
-    let cert_base64 = notary_certificate.to_base64().unwrap();
+    let cert_base64 = notary.certificate.to_base64().unwrap();
 
     Ok(Json(DonationResponse {
         client_secret: updated_intent.client_secret.unwrap_or_default(),
@@ -350,11 +409,16 @@ async fn check_payment_status_route(
         payment_intent_id
     );
 
+    // Accept only well-formed PaymentIntent ids, before any Stripe call.
+    if !is_payment_intent_id(&payment_intent_id) {
+        return Err(DonationError::InvalidPaymentIntentId);
+    }
+
     let secret_key = std::env::var("STRIPE_SECRET_KEY").map_err(DonationError::EnvError)?;
     let client = Client::new(&secret_key);
 
     let payment_intent_id = PaymentIntentId::from_str(&payment_intent_id)
-        .map_err(|_| DonationError::InvalidCurrency)?;
+        .map_err(|_| DonationError::InvalidPaymentIntentId)?;
 
     let intent = stripe::PaymentIntent::retrieve(&client, &payment_intent_id, &[])
         .await
@@ -369,6 +433,57 @@ async fn check_payment_status_route(
             "Payment not successful".to_string(),
         ))
     }
+}
+
+#[derive(Serialize)]
+pub struct NotaryCertificateResponse {
+    pub notary_certificate_base64: String,
+}
+
+/// The notary certificate a PaymentIntent was quoted, which is the one the
+/// donor must blind against. The success page asks for it instead of trusting
+/// localStorage, which every tab shares and which may hold a later quote, from
+/// another checkout, for a different month's key.
+async fn notary_certificate_route(
+    Path(payment_intent_id): Path<String>,
+) -> Result<Json<NotaryCertificateResponse>, DonationError> {
+    // Accept only well-formed PaymentIntent ids, before any Stripe call. A
+    // malformed or unknown id is the caller's problem, not a server error, and
+    // this endpoint is unauthenticated: 404, not an error log.
+    if !is_payment_intent_id(&payment_intent_id) {
+        return Err(DonationError::NotFound("Payment not found"));
+    }
+
+    let secret_key = std::env::var("STRIPE_SECRET_KEY").map_err(DonationError::EnvError)?;
+    let client = Client::new(&secret_key);
+    let payment_intent_id = PaymentIntentId::from_str(&payment_intent_id)
+        .map_err(|_| DonationError::NotFound("Payment not found"))?;
+    // Only Stripe saying "no such PaymentIntent" is a 404; an outage or a bad
+    // key stays a logged server error.
+    let intent = match stripe::PaymentIntent::retrieve(&client, &payment_intent_id, &[]).await {
+        Ok(intent) => intent,
+        Err(stripe::StripeError::Stripe(e)) if e.http_status == 404 => {
+            warn!("notary-certificate: no PaymentIntent {}", payment_intent_id);
+            return Err(DonationError::NotFound("Payment not found"));
+        }
+        Err(e) => return Err(DonationError::StripeError(e)),
+    };
+
+    let notary = quoted_notary(
+        (intent.amount / 100) as u64,
+        intent
+            .metadata
+            .get(NOTARY_PERIOD_METADATA_KEY)
+            .map(String::as_str),
+    )
+    .map_err(|e| {
+        error!("Error getting quoted notary for {}: {:?}", intent.id, e);
+        DonationError::OtherError("Error getting notary".to_string())
+    })?;
+
+    Ok(Json(NotaryCertificateResponse {
+        notary_certificate_base64: notary.certificate.to_base64().unwrap(),
+    }))
 }
 
 // ============================================================================
@@ -397,18 +512,83 @@ struct CreateInviteRequest {
 /// Extract the client IP used to key the invite rate limiter.
 ///
 /// We deliberately key on the TCP connection's peer address (`addr.ip()`) and
-/// do NOT trust `X-Forwarded-For` / `X-Real-IP`. gkapi is directly
-/// internet-facing (it binds :80/:443 and terminates its own TLS; there is no
-/// reverse proxy in front), so those headers are fully client-controlled and
-/// trusting them would let a spammer bypass the limit by rotating a spoofed
-/// header. `addr.ip()` returns the bare `IpAddr` (no port), so both IPv4 and
-/// IPv6 peers key correctly.
+/// trust `X-Forwarded-For` ONLY when the TCP peer is loopback, i.e. our own
+/// caddy reverse proxy on the same host. For any other peer we key on
+/// `addr.ip()`, because those headers are fully client-controlled and blanket
+/// trust would let a spammer bypass the limit by rotating a spoofed header.
 ///
-/// If a trusted reverse proxy / Cloudflare is ever placed in front of gkapi,
-/// revisit HERE to trust `X-Forwarded-For` ONLY when the peer is that proxy's
-/// IP. Do not re-add blanket `X-Forwarded-For` trust.
-fn get_client_ip(addr: SocketAddr) -> IpAddr {
-    addr.ip()
+/// This became load-bearing on 2026-08-28 when gkapi moved from vega (where it
+/// bound :80/:443 directly) to nova behind caddy. Every request then arrived
+/// from 127.0.0.1, so ALL users collapsed into one rate-limit bucket and the
+/// 5th invite in the window was refused for everyone. Do not re-add blanket
+/// `X-Forwarded-For` trust, and do not remove the loopback guard.
+fn get_client_ip(addr: SocketAddr, headers: &HeaderMap) -> IpAddr {
+    // Only a loopback peer is our own reverse proxy. A direct internet client
+    // can never present one, so header trust cannot be reached from outside.
+    // `to_canonical()` first: a dual-stack listener presents a loopback peer as
+    // the IPv4-mapped `::ffff:127.0.0.1`, for which `is_loopback()` is FALSE.
+    // Without the unmapping this fails CLOSED into the very bug it fixes — the
+    // header is ignored, every request keys on the proxy address, and all users
+    // collapse into one rate-limit bucket. Today's socket is IPv4-only and caddy
+    // targets 127.0.0.1 explicitly, so it does not bite; this keeps it from
+    // biting if either ever changes.
+    if !addr.ip().to_canonical().is_loopback() {
+        return addr.ip();
+    }
+    // Caddy (2.11.4, bare `reverse_proxy`, no `trusted_proxies`) DISCARDS any
+    // client-supplied X-Forwarded-For and sets a single entry: the true client
+    // IP. Measured against the deployed config 2026-08-30, not assumed — an
+    // earlier version of this comment said caddy APPENDS, which is what it did
+    // before 2.7 and is no longer true with an empty `trusted_proxies`.
+    //
+    // We take the rightmost entry anyway, so this stays correct if caddy is
+    // ever given `trusted_proxies` and starts appending again. Taking the
+    // leftmost would restore the spoofing hole the doc comment above warns of.
+    //
+    // TRAP: if a CDN is ever placed in front of caddy AND added to
+    // `trusted_proxies`, the rightmost entry becomes the CDN EDGE, not the
+    // client — which collapses every user behind that edge into one rate-limit
+    // bucket. That is precisely the 2026-08-28 outage this function exists to
+    // prevent. Revisit this function before adding `trusted_proxies`.
+    // `get_all(..).last()`, not `get(..)`: `get` returns the FIRST header line,
+    // so with two separate X-Forwarded-For lines it would return the
+    // client-supplied one. Caddy folds duplicates into a single header and
+    // `Set`s it, so that is not reachable today — but reading the last line
+    // removes the silent dependency on that behaviour surviving a caddy upgrade.
+    let forwarded = headers
+        .get_all("x-forwarded-for")
+        .iter()
+        .last()
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.rsplit(',').next())
+        .map(str::trim)
+        .and_then(|v| v.parse::<IpAddr>().ok());
+
+    match forwarded {
+        Some(ip) => ip,
+        None => {
+            // Fail closed, but NOT silently. Every request keying on the proxy
+            // address is precisely the outage this function exists to prevent
+            // (all clients collapse into one rate-limit bucket), and it
+            // previously produced no log line at all. A loopback peer with no
+            // usable X-Forwarded-For should be impossible in production, so if
+            // this fires the deployment is misconfigured.
+            warn!(
+                "loopback peer {} sent no usable X-Forwarded-For; keying on the \
+                 proxy address. If this repeats, the reverse proxy is not \
+                 forwarding the client and per-IP rate limiting is degraded.",
+                addr.ip()
+            );
+            addr.ip()
+        }
+    }
+}
+
+fn per_ip_limit_message(state: &InviteState) -> String {
+    format!(
+        "Rate limited. You can request up to {} invites per 24 hours.",
+        state.rate_limiter.max_per_window()
+    )
 }
 
 fn invite_error(
@@ -457,8 +637,9 @@ fn check_invite_network(
 async fn get_invite_challenge(
     State(state): State<InviteState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
 ) -> Result<Json<PowChallengeResponse>, (StatusCode, Json<InviteErrorResponse>)> {
-    let client_ip = get_client_ip(addr);
+    let client_ip = get_client_ip(addr, &headers);
     check_invite_network(&state, client_ip)?;
 
     if !state.global_bucket.has_capacity() {
@@ -480,9 +661,7 @@ async fn get_invite_challenge(
         Ok(Some(retry_after)) => {
             return Err(invite_error(
                 StatusCode::TOO_MANY_REQUESTS,
-                format!(
-                    "Rate limited. You can request up to {MAX_INVITES_PER_WINDOW} invites per 24 hours."
-                ),
+                per_ip_limit_message(&state),
                 Some(retry_after),
             ));
         }
@@ -503,9 +682,10 @@ async fn get_invite_challenge(
 async fn create_room_invite(
     State(state): State<InviteState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Json(request): Json<CreateInviteRequest>,
 ) -> Result<Json<CreateInviteResponse>, (StatusCode, Json<InviteErrorResponse>)> {
-    let client_ip = get_client_ip(addr);
+    let client_ip = get_client_ip(addr, &headers);
     check_invite_network(&state, client_ip)?;
     info!("Received create-invite request from IP: {}", client_ip);
 
@@ -560,9 +740,7 @@ async fn create_room_invite(
             );
             return Err(invite_error(
                 StatusCode::TOO_MANY_REQUESTS,
-                format!(
-                    "Rate limited. You can request up to {MAX_INVITES_PER_WINDOW} invites per 24 hours."
-                ),
+                per_ip_limit_message(&state),
                 retry_after,
             ));
         }
@@ -613,6 +791,10 @@ pub fn get_routes() -> Router {
             "/check-payment-status/:payment_intent_id",
             get(check_payment_status_route),
         )
+        .route(
+            "/notary-certificate/:payment_intent_id",
+            get(notary_certificate_route),
+        )
         .layer(CorsLayer::permissive())
 }
 
@@ -636,6 +818,106 @@ pub fn get_invite_routes(state: InviteState) -> Router {
 
 #[cfg(test)]
 mod invite_handler_tests {
+    /// #4 client-IP keying behind the caddy reverse proxy (2026-08-28 regression).
+    ///
+    /// When gkapi moved from vega (direct :443) to nova (behind caddy), every
+    /// request arrived from 127.0.0.1, so ALL users collapsed into ONE rate-limit
+    /// bucket and the 5th invite in the window was refused for everyone. These
+    /// cases pin both halves of the fix: the real client is recovered behind the
+    /// proxy, AND a client-supplied header is still not trusted.
+    #[test]
+    fn client_ip_trusts_forwarded_for_only_from_loopback() {
+        use std::net::{Ipv4Addr, SocketAddr};
+
+        let loopback = SocketAddr::from((Ipv4Addr::LOCALHOST, 40000));
+        let external = SocketAddr::from((Ipv4Addr::new(203, 0, 113, 7), 40000));
+
+        let mut hdr = HeaderMap::new();
+        hdr.insert("x-forwarded-for", "9.9.9.9, 198.51.100.4".parse().unwrap());
+
+        // Behind the proxy: caddy APPENDS the true peer, so the RIGHTMOST entry
+        // wins. Taking the leftmost would trust the attacker-supplied 9.9.9.9.
+        assert_eq!(
+            get_client_ip(loopback, &hdr),
+            "198.51.100.4".parse::<IpAddr>().unwrap(),
+            "rightmost XFF entry must win behind the proxy"
+        );
+
+        // Direct internet peer: header is fully client-controlled, ignore it.
+        assert_eq!(
+            get_client_ip(external, &hdr),
+            external.ip(),
+            "XFF must never be trusted from a non-loopback peer"
+        );
+
+        // A PRIVATE address is not loopback either. Without this case, widening
+        // the guard to `is_loopback() || is_private()` passes — and nova has
+        // other hosts on its networks.
+        let private = SocketAddr::from((Ipv4Addr::new(10, 0, 0, 1), 40000));
+        assert_eq!(
+            get_client_ip(private, &hdr),
+            private.ip(),
+            "only LOOPBACK is the trusted proxy; private ranges are not"
+        );
+
+        // TWO separate X-Forwarded-For header lines. `get()` returns the FIRST,
+        // which is the client-supplied one; only the last line is caddy's.
+        // Caddy folds duplicates today, so this is defence against that
+        // behaviour changing rather than a live hole.
+        let mut two_lines = HeaderMap::new();
+        two_lines.append("x-forwarded-for", "9.9.9.9".parse().unwrap());
+        two_lines.append("x-forwarded-for", "198.51.100.4".parse().unwrap());
+        assert_eq!(
+            get_client_ip(loopback, &two_lines),
+            "198.51.100.4".parse::<IpAddr>().unwrap(),
+            "with duplicate XFF lines the LAST is the proxy's; the first is attacker-supplied"
+        );
+
+        // A dual-stack listener presents an EXTERNAL v4 client as IPv4-mapped
+        // too, not only loopback. Widening the guard to "any IPv4-mapped
+        // address" passes every other case in this test and is then blanket
+        // X-Forwarded-For trust, because under that listener EVERY v4 client
+        // arrives mapped.
+        let mapped_external: SocketAddr = "[::ffff:203.0.113.7]:40000".parse().unwrap();
+        assert_eq!(
+            get_client_ip(mapped_external, &hdr),
+            mapped_external.ip(),
+            "an IPv4-MAPPED external peer is still external; XFF must be ignored"
+        );
+
+        // A dual-stack listener presents loopback as IPv4-mapped IPv6. If this
+        // is not unmapped, the header is ignored and every user collapses into
+        // one bucket — the original bug, reintroduced through a different
+        // address representation.
+        let mapped: SocketAddr = "[::ffff:127.0.0.1]:40000".parse().unwrap();
+        assert!(
+            !mapped.ip().is_loopback(),
+            "precondition: raw is_loopback is false here"
+        );
+        assert_eq!(
+            get_client_ip(mapped, &hdr),
+            "198.51.100.4".parse::<IpAddr>().unwrap(),
+            "IPv4-mapped loopback must be treated as loopback"
+        );
+
+        // If caddy's appended value is unparseable we must NOT fall back to an
+        // earlier, attacker-supplied entry. Taking the rightmost PARSEABLE entry
+        // instead of the rightmost entry would hand back 9.9.9.9 here.
+        let mut trailing_junk = HeaderMap::new();
+        trailing_junk.insert("x-forwarded-for", "9.9.9.9, not-an-ip".parse().unwrap());
+        assert_eq!(
+            get_client_ip(loopback, &trailing_junk),
+            loopback.ip(),
+            "unparseable rightmost entry must fall back to the peer, never to an earlier entry"
+        );
+
+        // Loopback with no/!unparseable header falls back to the peer.
+        assert_eq!(get_client_ip(loopback, &HeaderMap::new()), loopback.ip());
+        let mut junk = HeaderMap::new();
+        junk.insert("x-forwarded-for", "not-an-ip".parse().unwrap());
+        assert_eq!(get_client_ip(loopback, &junk), loopback.ip());
+    }
+
     use super::*;
     use crate::invite_pow::{valid_proof, PowManager};
     use tempfile::TempDir;
@@ -673,10 +955,14 @@ mod invite_handler_tests {
     }
 
     async fn challenge(state: &InviteState, ip: &str) -> Result<PowChallenge, StatusCode> {
-        get_invite_challenge(State(state.clone()), ConnectInfo(addr(ip)))
-            .await
-            .map(|response| response.0.challenge)
-            .map_err(|(status, _)| status)
+        get_invite_challenge(
+            State(state.clone()),
+            ConnectInfo(addr(ip)),
+            HeaderMap::new(),
+        )
+        .await
+        .map(|response| response.0.challenge)
+        .map_err(|(status, _)| status)
     }
 
     async fn request_with(
@@ -684,7 +970,14 @@ mod invite_handler_tests {
         ip: &str,
         request: CreateInviteRequest,
     ) -> StatusCode {
-        match create_room_invite(State(state.clone()), ConnectInfo(addr(ip)), Json(request)).await {
+        match create_room_invite(
+            State(state.clone()),
+            ConnectInfo(addr(ip)),
+            HeaderMap::new(),
+            Json(request),
+        )
+        .await
+        {
             Ok(_) => StatusCode::OK,
             Err((code, _)) => code,
         }
@@ -693,6 +986,147 @@ mod invite_handler_tests {
     async fn request(state: &InviteState, ip: &str) -> StatusCode {
         let proof = solve(challenge(state, ip).await.unwrap());
         request_with(state, ip, proof).await
+    }
+
+    /// Same as `challenge`/`request_with`, but arriving the way production
+    /// traffic actually does: from the loopback proxy, with the real client in
+    /// `X-Forwarded-For`. The plain helpers above always pass an EMPTY header
+    /// map, so they cannot detect a handler that stops forwarding headers —
+    /// which is exactly the bug this file's `get_client_ip` exists to fix.
+    fn proxied(forwarded: &str) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        h.insert("x-forwarded-for", forwarded.parse().unwrap());
+        h
+    }
+
+    async fn request_proxied(state: &InviteState, forwarded: &str) -> StatusCode {
+        // The challenge endpoint is rate-limited on the SAME key, so a limited
+        // client is refused here rather than at create time. Propagate that
+        // status instead of unwrapping — being refused a challenge IS the limit
+        // working, and unwrapping would turn the expected outcome into a panic.
+        let challenge = match get_invite_challenge(
+            State(state.clone()),
+            ConnectInfo(addr("127.0.0.1")),
+            proxied(forwarded),
+        )
+        .await
+        {
+            Ok(r) => r.0.challenge,
+            Err((status, _)) => return status,
+        };
+        let proof = solve(challenge);
+        match create_room_invite(
+            State(state.clone()),
+            ConnectInfo(addr("127.0.0.1")),
+            proxied(forwarded),
+            Json(proof),
+        )
+        .await
+        {
+            Ok(_) => StatusCode::OK,
+            Err((code, _)) => code,
+        }
+    }
+
+    /// Pins the HANDLER WIRING, not just the helper.
+    ///
+    /// The unit test on `get_client_ip` proves the helper is correct, and the
+    /// helper was never the fragile part: the production bug was that every
+    /// request keyed on the proxy address, collapsing ALL users into one
+    /// bucket. Mutating both call sites to pass `&HeaderMap::new()` reproduces
+    /// that bug exactly, and every other test in this module still passes — so
+    /// without this test the suite is green on the shipped defect.
+    ///
+    /// Two distinct forwarded clients must therefore get INDEPENDENT budgets.
+    #[tokio::test]
+    async fn forwarded_clients_get_independent_budgets_through_the_proxy() {
+        let dir = tempfile::tempdir().unwrap();
+        // Non-empty exit list: an empty one fails closed with 503, as
+        // `missing_tor_list_fails_closed` pins. Neither forwarded client is on it.
+        let state = state_with(&dir, &["185.220.101.1"], 100);
+
+        // One client exhausts its own allowance.
+        for i in 0..MAX_INVITES_PER_WINDOW {
+            assert_eq!(
+                request_proxied(&state, "198.51.100.4").await,
+                StatusCode::OK,
+                "invite {i} for the first forwarded client should be allowed"
+            );
+        }
+        assert_eq!(
+            request_proxied(&state, "198.51.100.4").await,
+            StatusCode::TOO_MANY_REQUESTS,
+            "first forwarded client must be limited after its allowance"
+        );
+
+        // A DIFFERENT forwarded client must be unaffected. If the handlers stop
+        // passing headers through, both collapse onto the proxy address and
+        // this is TOO_MANY_REQUESTS instead.
+        assert_eq!(
+            request_proxied(&state, "203.0.113.9").await,
+            StatusCode::OK,
+            "a different forwarded client must have its own budget;              failure here means the handlers are keying on the proxy address"
+        );
+    }
+
+    /// The challenge endpoint applies the Tor check to the client IP, so behind
+    /// the proxy it must apply it to the FORWARDED client. Pinned separately
+    /// from the per-IP limit below: they are distinct consumers of `client_ip`
+    /// at `get_invite_challenge`, and a single test covering both can be
+    /// "repaired" by deleting the half that broke.
+    #[tokio::test]
+    async fn tor_exit_behind_the_proxy_is_blocked_before_work_is_issued() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = state_with(&dir, &["185.220.101.1"], 100);
+        let status = get_invite_challenge(
+            State(state.clone()),
+            ConnectInfo(addr("127.0.0.1")),
+            proxied("185.220.101.1"),
+        )
+        .await
+        .map(|_| StatusCode::OK)
+        .unwrap_or_else(|(status, _)| status);
+        assert_eq!(
+            status,
+            StatusCode::FORBIDDEN,
+            "a Tor exit arriving via X-Forwarded-For must be refused at the challenge, \
+             exactly as tor_is_blocked_before_work_is_issued requires for a direct peer"
+        );
+        assert_eq!(
+            state.global_bucket.current(),
+            0,
+            "no work should have been issued"
+        );
+    }
+
+    /// The challenge endpoint's per-IP pre-check must key on the FORWARDED
+    /// client. `forwarded_clients_get_independent_budgets_through_the_proxy`
+    /// cannot see this: create's own 429 is the same observable status, so it
+    /// stays green when the challenge wrongly returns 200.
+    #[tokio::test]
+    async fn challenge_applies_the_per_ip_limit_to_the_forwarded_client() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = state_with(&dir, &["185.220.101.1"], 100);
+        for _ in 0..MAX_INVITES_PER_WINDOW {
+            assert_eq!(
+                request_proxied(&state, "198.51.100.4").await,
+                StatusCode::OK
+            );
+        }
+        let status = get_invite_challenge(
+            State(state.clone()),
+            ConnectInfo(addr("127.0.0.1")),
+            proxied("198.51.100.4"),
+        )
+        .await
+        .map(|_| StatusCode::OK)
+        .unwrap_or_else(|(status, _)| status);
+        assert_eq!(
+            status,
+            StatusCode::TOO_MANY_REQUESTS,
+            "an exhausted forwarded client must be refused AT THE CHALLENGE, \
+             not merely at create"
+        );
     }
 
     #[tokio::test]
@@ -753,6 +1187,58 @@ mod invite_handler_tests {
         assert_eq!(state.global_bucket.current(), 3);
     }
 
+    /// The configured limit has to reach both handlers and what the refused
+    /// user is told, not only the limiter.
+    #[tokio::test]
+    async fn configured_per_ip_limit_is_enforced_and_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = state_with(&dir, &["185.220.101.1"], 100);
+        let limit = MAX_INVITES_PER_WINDOW + 2;
+        state.rate_limiter = Arc::new(
+            RateLimiter::new(dir.path().join("configured.json"), 24).with_max_per_window(limit),
+        );
+        // Taken while the allowance remains, to reach create's own refusal.
+        let spare_proof = solve(state.pow.issue(state.global_bucket.current()).challenge);
+
+        for i in 0..limit {
+            assert_eq!(
+                request_proxied(&state, "198.51.100.4").await,
+                StatusCode::OK,
+                "invite {i} of {limit} should be allowed"
+            );
+        }
+        let (status, body) = get_invite_challenge(
+            State(state.clone()),
+            ConnectInfo(addr("127.0.0.1")),
+            proxied("198.51.100.4"),
+        )
+        .await
+        .expect_err("the allowance is used up");
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+        assert!(
+            body.error.contains(&format!("up to {limit} invites")),
+            "the refusal must state the configured limit, got: {}",
+            body.error
+        );
+
+        let refused = create_room_invite(
+            State(state.clone()),
+            ConnectInfo(addr("127.0.0.1")),
+            proxied("198.51.100.4"),
+            Json(spare_proof),
+        )
+        .await;
+        let Err((status, body)) = refused else {
+            panic!("the allowance is used up, so create must refuse");
+        };
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+        assert!(
+            body.error.contains(&format!("up to {limit} invites")),
+            "create's refusal must state the configured limit, got: {}",
+            body.error
+        );
+    }
+
     #[tokio::test]
     async fn per_ip_rejection_refunds_global_capacity_and_proof() {
         let dir = tempfile::tempdir().unwrap();
@@ -790,11 +1276,87 @@ mod invite_handler_tests {
             dir.path().join("rl.json"),
             Some(cache),
             Some(200),
+            None,
             4,
             signing_key.verifying_key(),
             signing_key,
             "Test Room".to_string(),
         );
         assert_eq!(state.global_bucket.current(), 1);
+    }
+}
+
+#[cfg(test)]
+mod payment_intent_id_route_tests {
+    use super::*;
+
+    const MALFORMED: [&str; 5] = ["", "pi_", "pi_abc-def", "pi_abc def", "cus_123"];
+
+    /// The status and `error` message a DonationError is sent to the client as.
+    async fn rendered(e: DonationError) -> (StatusCode, String) {
+        let response = e.into_response();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        (status, body["error"].as_str().unwrap().to_string())
+    }
+
+    /// The format check runs before STRIPE_SECRET_KEY is read, so a malformed
+    /// id is a 400 here without Stripe being configured or contacted.
+    #[tokio::test]
+    async fn update_donation_refuses_malformed_ids() {
+        for id in MALFORMED {
+            let result = update_donation(Json(UpdateDonationRequest {
+                payment_intent_id: id.to_string(),
+                amount: 100,
+            }))
+            .await;
+            let error = match result {
+                Ok(_) => panic!("{id:?} was accepted by update-donation"),
+                Err(e) => rendered(e).await,
+            };
+            assert_eq!(
+                error,
+                (
+                    StatusCode::BAD_REQUEST,
+                    "Invalid payment reference".to_string()
+                ),
+                "{id:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn check_payment_status_refuses_malformed_ids() {
+        for id in MALFORMED {
+            let error = match check_payment_status_route(Path(id.to_string())).await {
+                Ok(_) => panic!("{id:?} was accepted by check-payment-status"),
+                Err(e) => rendered(e).await,
+            };
+            assert_eq!(
+                error,
+                (
+                    StatusCode::BAD_REQUEST,
+                    "Invalid payment reference".to_string()
+                ),
+                "{id:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn sign_certificate_route_maps_malformed_ids_to_400() {
+        let request: SignCertificateRequest = serde_json::from_value(serde_json::json!({
+            "payment_intent_id": "pi_abc-def",
+            "blinded_ghost_key_base64": "",
+        }))
+        .unwrap();
+        let (status, Json(body)) = sign_certificate_route(Json(request))
+            .await
+            .expect_err("a malformed id was accepted");
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body.error, "Invalid payment reference");
     }
 }

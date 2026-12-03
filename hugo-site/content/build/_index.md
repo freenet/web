@@ -1,5 +1,6 @@
 ---
 title: "Build on Freenet"
+description: "Build decentralized apps with Rust and TypeScript and deploy them to Freenet's global peer-to-peer network, with no servers to maintain."
 date: 2024-06-11T00:00:00Z
 draft: false
 aliases:
@@ -28,6 +29,10 @@ Install the [dapp-builder](https://github.com/freenet/freenet-agent-skills/tree/
 This installs the `freenet` plugin, whose `dapp-builder` skill guides you through building
 contracts, delegates, and UI for Freenet apps. The plugin also bundles `local-dev` and other
 development skills.
+
+Other coding agents can read the skill directly with no install: point yours at
+[SKILL.md](https://raw.githubusercontent.com/freenet/freenet-agent-skills/main/skills/dapp-builder/SKILL.md);
+the `references/` files it names are in a `references/` folder next to it.
 
 ## Developer Tools
 

@@ -1,14 +1,19 @@
 ---
-title: "Try Freenet: Join River"
+title: "Install Freenet: Join River"
+description: "Install Freenet and join the live River chat room where the project's developers and users talk. No company hosts it and no account is needed."
 date: 2025-01-01
 draft: false
 ---
 
 Install Freenet and you'll join the live chat room where the project's developers and users talk.
-It's the fastest way to see the network in action.
+It's the best way to see the network for real.
 
 The room runs as a Freenet contract: code that lives across the peer-to-peer network instead of on
 a central server. No company hosts it, no account to make, no admin who can shut it down.
+
+Want to look before installing? [Try River in your browser](/try/), the same room on the same
+network with no download. It runs on a peer we host instead of one on your machine, so your keys
+live with us until you install.
 
 {{< alert type="warning" >}} **Alpha notes:** Freenet is under active development.
 
@@ -25,6 +30,8 @@ browser.
 
 {{< os-install >}}
 
+Using Nix or NixOS? See the [Nix install guide](/nix/). You get the same self-updating peer.
+
 ## Step 2: Join the room
 
 Click below to join the **Freenet Official** room. A small daily limit helps protect the room from spam.
@@ -40,18 +47,22 @@ Prefer the terminal? River has a full-featured CLI, `riverctl`. See the
 ## Troubleshooting
 
 If you run into problems, join our [Matrix chat](https://matrix.to/#/#freenet-locutus:matrix.org)
-for help.
+for help, or see [Report a Bug or Get Help](/bug/) for where to file a report.
 
 **Invite didn't work?** If River opened but you're not in the room, try restarting Freenet
 (`freenet service restart`), then come back to this page and click the invite button again for a
 fresh invite code. If you see the room but can't send messages, click the **"i"** icon next to the
 room name, click **"Leave Room"**, then get a new invite.
 
-**Containers & headless servers:** If service installation fails (common in LXC/Docker), use the
-system-wide service instead: `sudo freenet service install --system`
+**Containers & headless servers:** There is an official container image, and it is the easier
+route on a server: see [run Freenet in Docker](/quickstart/docker/). If you are instead running
+the installer inside an existing container or LXC and service installation fails, use the
+system-wide service: `sudo freenet service install --system`
 
 **Network requirements:** Freenet uses UDP hole punching for peer-to-peer connections. Most home
-routers support this without configuration. Strict corporate firewalls may block connections.
+routers support this without configuration. Strict corporate firewalls may block connections. If
+yours does, the [browser version](/try/) usually still works, since it reaches the network over HTTPS
+through a peer we host.
 
 **Using too much disk or bandwidth?** See [data locations and resource limits](/configuration/) for
 where Freenet stores things and how to cap what the peer uses.
@@ -60,8 +71,8 @@ Need to remove Freenet? See the [uninstall guide](/uninstall/).
 
 ## What's Next?
 
-- [Live Network Dashboard](http://nova.locut.us:3133/) - Watch real-time activity on the network
+- [Live Network Dashboard](https://telemetry.freenet.org/) - Watch real-time activity on the network
 - [User Manual](/build/manual/) - Learn how Freenet works
 - [Video Talks](/about/video-talks/) - Watch presentations about Freenet
 - [FAQ](/about/faq/) - Common questions and answers
-- [Get Involved](/community/get-involved/) - Contribute to the project
+- [Report a Bug or Get Help](/bug/) - Where to send a bug report or feature idea

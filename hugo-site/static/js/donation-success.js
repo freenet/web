@@ -6,6 +6,38 @@ function bufferToBase64(buffer) {
     return btoa(String.fromCharCode.apply(null, new Uint8Array(buffer)));
 }
 
+// Has the user got their Ghost Key somewhere other than this page?
+//
+// This matters more here than it looks. The key is generated in this browser
+// and the server signs exactly one per payment -- it records the payment as
+// used, so reloading mints a DIFFERENT key that it will refuse to sign. This
+// page is the only copy, and closing it without saving loses a donation that
+// cannot be reissued. Until this was added, nothing told the user that or got
+// in their way.
+let ghostKeySaved = false;
+
+function markGhostKeySaved() {
+  if (ghostKeySaved) return;
+  ghostKeySaved = true;
+  const unsaved = document.getElementById('unsavedWarning');
+  const saved = document.getElementById('savedConfirmation');
+  if (unsaved) unsaved.style.display = 'none';
+  if (saved) saved.style.display = 'block';
+}
+
+// Browsers only honour this after the user has interacted with the page, and
+// they show their own generic wording -- we cannot supply the text. That is
+// enough: the point is the confirmation step, not the sentence.
+window.addEventListener('beforeunload', (event) => {
+  const section = document.getElementById('certificateSection');
+  const keyIsOnScreen = section && section.style.display !== 'none';
+  if (keyIsOnScreen && !ghostKeySaved) {
+    event.preventDefault();
+    event.returnValue = '';
+    return '';
+  }
+});
+
 // URL-safe base64 encode a string (for import URLs)
 function urlSafeBase64(str) {
     return btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -133,15 +165,52 @@ function generateTestCertificate() {
   displayCertificate(publicKey, privateKey, unblindedSignature);
 }
 
+// The notary certificate this payment was quoted. It must be the one we blind
+// against: the server signs with its pair, and notary keys rotate monthly.
+// localStorage is only a fallback (an API without this endpoint), because every
+// tab shares it and another checkout may have overwritten it with a different
+// month's certificate for the same amount.
+async function fetchQuotedNotaryCertificate(paymentIntentId) {
+  try {
+    const apiUrl = window.ghostkeyApiUrl;
+    // Bounded, so a hung request falls back instead of leaving the page
+    // spinning. AbortController rather than AbortSignal.timeout, which older
+    // browsers lack (it would throw and silently skip this fetch every time).
+    // The timer covers the body as well as the headers.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    try {
+      const response = await fetch(
+        `${apiUrl}/notary-certificate/${encodeURIComponent(paymentIntentId)}`,
+        { signal: controller.signal }
+      );
+      if (!response.ok) {
+        console.warn("Could not fetch quoted notary certificate:", response.status);
+        return null;
+      }
+      const data = await response.json();
+      return data.notary_certificate_base64 || null;
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch (error) {
+    console.warn("Could not fetch quoted notary certificate:", error);
+    return null;
+  }
+}
+
 async function generateAndSignCertificate(paymentIntentId) {
   console.log("Starting generateAndSignCertificate");
   try {
-      // Read the canonical notary key first, fall back to the legacy
+      let notaryCertificateBase64 = await fetchQuotedNotaryCertificate(paymentIntentId);
+      // Fallback: read the canonical notary key first, then the legacy
       // delegate key for sessions opened before the rename. We write the
       // canonical key on migration so future reads are clean, but we do
       // NOT delete the legacy key for one release in case an old cached
       // tab reads it. Removal tracked for a future release in freenet/web#24.
-      let notaryCertificateBase64 = localStorage.getItem('notary_certificate_base64');
+      if (!notaryCertificateBase64) {
+        notaryCertificateBase64 = localStorage.getItem('notary_certificate_base64');
+      }
       if (!notaryCertificateBase64) {
         notaryCertificateBase64 = localStorage.getItem('delegate_certificate_base64');
         if (notaryCertificateBase64) {
@@ -177,9 +246,11 @@ async function generateAndSignCertificate(paymentIntentId) {
         headers: { 
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ 
-          payment_intent_id: paymentIntentId, 
-          blinded_ghost_key_base64: blindedPublicKey
+        body: JSON.stringify({
+          payment_intent_id: paymentIntentId,
+          blinded_ghost_key_base64: blindedPublicKey,
+          // Lets the server refuse a mismatch before spending the donation.
+          notary_certificate_base64: notaryCertificateBase64
         }),
         credentials: 'same-origin'
       });
@@ -254,6 +325,7 @@ function displayCertificate(armoredCertificate, armoredSigningKey) {
         setTimeout(() => {
           copyButton.textContent = 'Copy';
         }, 2000);
+        markGhostKeySaved();
       });
     }
 
@@ -270,6 +342,7 @@ function displayCertificate(armoredCertificate, armoredSigningKey) {
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
+        markGhostKeySaved();
       });
     }
 
@@ -281,11 +354,34 @@ function displayCertificate(armoredCertificate, armoredSigningKey) {
         const certB64 = urlSafeBase64(armoredCertificate);
         const skB64 = urlSafeBase64(armoredSigningKey);
         const contractId = 'DLog47hEsrtuGT4N5XCeMBG45m4n1aWM89tBZXue2E1N';
-        // Use localhost rather than the literal 127.0.0.1: the node binds its
-        // API on the IPv6 loopback by default, so on Windows "localhost" (::1)
-        // is reachable while the literal IPv4 address is refused.
-        const importUrl = `http://localhost:7509/v1/contract/web/${contractId}/#import=${certB64}.${skB64}`;
+        // localhost rather than the literal 127.0.0.1 dates from when the node
+        // served its API on the IPv6 loopback only, so Windows refused the
+        // IPv4 literal. Nodes serve both since freenet-core#4332; localhost
+        // still reaches peers older than that.
+        // If the donor arrived from an app, hand the vault the way back so it
+        // can offer a one-click return once the key has actually landed.
+        // Re-validated here because it has been through a Stripe redirect;
+        // the vault validates it again and is the authority.
+        const params = new URLSearchParams(window.location.search);
+        const returnTo = params.get('return_to');
+        const returnPath = params.get('return_path');
+        let returnFragment = '';
+        if (returnTo && /^[1-9A-HJ-NP-Za-km-z]{32,50}$/.test(returnTo)) {
+          returnFragment = `&return_to=${returnTo}`;
+          // Encoded, because the route may itself contain a `#` for an SPA
+          // route and this whole thing is going into a fragment -- one `#` too
+          // many and the vault's parse breaks.
+          if (returnPath) {
+            returnFragment += `&return_path=${encodeURIComponent(returnPath)}`;
+          }
+        }
+        const importUrl = `http://localhost:7509/v1/contract/web/${contractId}/#import=${certB64}.${skB64}${returnFragment}`;
         window.open(importUrl, '_blank');
+        // The vault is cross-origin and cannot report back, so this is
+        // optimistic: the key has left this page for somewhere that persists
+        // it. The banner still tells them to keep a file, because an import
+        // the user did not verify is not a backup.
+        markGhostKeySaved();
       });
     }
 

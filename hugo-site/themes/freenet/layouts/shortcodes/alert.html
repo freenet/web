@@ -25,25 +25,13 @@
 }
 
 .alert-box.warning {
-    background-color: #fef9e7;
-    border: 1px solid #f5d67a;
-    color: #7a6420;
+    background-color: color-mix(in srgb, var(--fn-warning) 8%, var(--fn-surface));
+    border: 1px solid color-mix(in srgb, var(--fn-warning) 40%, transparent);
+    color: var(--fn-text);
 }
 
 .alert-box.warning strong {
-    color: #5c4a10;
-}
-
-@media (prefers-color-scheme: dark) {
-    .alert-box.warning {
-        background-color: #2d2810;
-        border-color: #5a4a20;
-        color: #e6d080;
-    }
-
-    .alert-box.warning strong {
-        color: #f5e0a0;
-    }
+    color: var(--fn-warning);
 }
 </style>
 

@@ -1,5 +1,5 @@
 ---
-title: "Decentralize Everything"
+title: "A decentralized network for free people"
 date: 2024-06-11T00:00:00Z
 draft: false
 layout: "home"
@@ -8,7 +8,7 @@ layout: "home"
 <div class="hero-grid">
 <div class="hero-copy">
 
-<h1 class="title">Decentralize Everything</h1>
+<h1 class="title hero-display">A decentralized network for free people.</h1>
 
 Freenet is a peer-to-peer platform for apps that no company controls. Your computer becomes part of
 a global network, and the apps running on it can't be taken down, don't track you, and need no
@@ -22,10 +22,6 @@ in the middle.
   <a href="/try/" class="cta-secondary-btn">Open River in your&nbsp;browser&nbsp;→</a>
 </div>
 
-<p class="cta-note">The browser version is a centralized demo running on our server. Installing your
-own peer takes a couple of minutes on Windows, macOS or Linux, and gives you the real, serverless
-thing.</p>
-
 </div>
 
 <div class="hero-shot">
@@ -36,14 +32,14 @@ thing.</p>
     </span>
     <picture>
       <source type="image/webp" srcset="/images/river-hero-dark.webp"
-              media="(prefers-color-scheme: dark)" width="1290" height="867">
+              media="(prefers-color-scheme: dark)" width="1800" height="886">
       <source type="image/webp" srcset="/images/river-hero-light.webp"
-              width="1379" height="1269">
+              width="1800" height="886">
       <source srcset="/images/river-screenshot-dark.png"
-              media="(prefers-color-scheme: dark)" width="1290" height="867">
+              media="(prefers-color-scheme: dark)" width="1800" height="886">
       <img src="/images/river-screenshot-light.png"
-           alt="A live River chat room, the Freenet Official room, showing messages and a member list"
-           width="1379" height="1269" fetchpriority="high" decoding="async">
+           alt="A River chat room showing a room list, a conversation with reactions and a member list"
+           width="1800" height="886" fetchpriority="high" decoding="async">
     </picture>
   </a>
 </div>
@@ -62,7 +58,7 @@ decentralized group chat with no company in the middle.
 
 [Try River in your browser →](/try/)
 
-[What River is →](/river/)
+[Learn about River →](/river/)
 
 </div>
 
@@ -70,8 +66,8 @@ decentralized group chat with no company in the middle.
 
 ## For Developers
 
-Build apps with familiar tools (Rust, TypeScript) that deploy to a global network. No servers to
-maintain, no cloud bills, no terms of service.
+Services without servers. Build apps with familiar tools (Rust, TypeScript) that deploy to a global
+network. No servers to maintain, no cloud bills, no terms of service.
 
 [Read the Tutorial →](/build/manual/tutorial/)
 
@@ -83,10 +79,12 @@ maintain, no cloud bills, no terms of service.
 
 ## For Supporters
 
-Freenet is built by a small team, funded through grants and donations. Your support helps build
-decentralized internet infrastructure that matters.
+Freenet is built by a small team, funded through grants and donations. Donating can also issue you a
+Ghost Key, an anonymous identity that works across Freenet apps.
 
 <a href="/donate/" class="funding-learn-more">Support Freenet →</a>
+
+<a href="/ghostkey/" class="funding-learn-more">Get a Ghost Key →</a>
 
 </div>
 
@@ -109,7 +107,7 @@ just a few hops, scaling efficiently to millions of peers, no servers required.
 
 ## News
 
-{{< latest-news tag="front-page" include-releases="true" limit="3" >}}
+{{< latest-news tag="front-page" include-releases="true" videos="2" limit="5" >}}
 
 [More news...](/about/news/)
 
@@ -129,6 +127,7 @@ just a few hops, scaling efficiently to millions of peers, no servers required.
 
 [River](/river/) · [Apps](/apps/) · [Video Talks](/about/video-talks/) ·
 [Matrix Chat](https://matrix.to/#/#freenet-locutus:matrix.org) ·
-[GitHub](https://github.com/freenet/freenet-core) · [FAQ](/about/faq/)
+[GitHub](https://github.com/freenet/freenet-core) · [FAQ](/about/faq/) ·
+[Report a Bug](/bug/)
 
 </div>

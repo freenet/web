@@ -3,10 +3,10 @@
     max-width: 480px;
     margin: 1.5rem 0;
     padding: 1.5rem;
-    border: 1px solid rgba(0, 102, 204, 0.2);
+    border: 1px solid color-mix(in srgb, var(--fn-accent) 20%, transparent);
     border-radius: 12px;
-    background-color: #f8fafc;
-    color: #363636;
+    background-color: var(--fn-canvas);
+    color: var(--fn-text);
 }
 
 .invite-container p {
@@ -36,46 +36,44 @@
 }
 
 .invite-container .invite-btn-primary {
-    background: linear-gradient(135deg, #0066CC 0%, #004C99 100%);
-    color: white;
+    background: var(--fn-accent);
+    color: var(--fn-on-accent);
     width: 100%;
-    box-shadow: 0 4px 14px rgba(0, 102, 204, 0.25);
+    box-shadow: none;
 }
 
 .invite-container .invite-btn-primary:hover {
-    background: linear-gradient(135deg, #0066cc 0%, #005cbf 100%);
-    box-shadow: 0 6px 20px rgba(0, 102, 204, 0.35);
-    transform: translateY(-1px);
+    background: var(--fn-accent-hover);
 }
 
 .invite-container .invite-link-btn {
-    background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
-    color: white;
+    background: var(--fn-success);
+    color: var(--fn-on-accent);
     font-size: 1.1rem;
     padding: 1rem 2rem;
     margin: 1rem 0;
     width: 100%;
     box-sizing: border-box;
-    box-shadow: 0 4px 14px rgba(34, 197, 94, 0.25);
+    box-shadow: none;
 }
 
 .invite-container .invite-link-btn:hover {
-    background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
-    color: white;
+    /* --fn-success has no hover token; mix it toward the text colour, which
+       darkens it in light mode and lifts it in dark mode, like --fn-accent-hover. */
+    background: color-mix(in srgb, var(--fn-success) 82%, var(--fn-text));
+    color: var(--fn-on-accent);
     text-decoration: none;
-    box-shadow: 0 6px 20px rgba(34, 197, 94, 0.35);
-    transform: translateY(-1px);
 }
 
 .invite-container .success-text {
-    color: #16a34a;
+    color: var(--fn-success);
     font-weight: 600;
     font-size: 1.1rem;
     margin-bottom: 1rem;
 }
 
 .invite-container .error-text {
-    color: #dc2626;
+    color: var(--fn-danger);
 }
 
 .invite-container .loading-text {
@@ -86,31 +84,23 @@
 
 .invite-container .note {
     font-size: 0.875rem;
-    color: #64748b;
+    color: var(--fn-muted);
     margin-top: 0.75rem;
 }
 
 @media (prefers-color-scheme: dark) {
     .invite-container {
-        background-color: #1a1a1a;
-        border-color: rgba(77, 166, 255, 0.2);
-        color: #f5f5f5;
-    }
-
-    .invite-container .invite-btn-primary {
-        box-shadow: 0 4px 14px rgba(0, 102, 204, 0.3);
-    }
-
-    .invite-container .invite-link-btn {
-        box-shadow: 0 4px 14px rgba(34, 197, 94, 0.3);
+        background-color: var(--fn-surface);
+        border-color: color-mix(in srgb, var(--fn-accent) 20%, transparent);
+        color: var(--fn-text);
     }
 
     .invite-container .note {
-        color: #94a3b8;
+        color: var(--fn-muted);
     }
 
     .invite-container .success-text {
-        color: #4ade80;
+        color: var(--fn-success);
     }
 }
 </style>
@@ -132,16 +122,16 @@
         </a>
 
         <details style="margin-top: 1rem;">
-            <summary style="cursor: pointer; font-size: 0.9rem; color: #64748b;">Using <code>riverctl</code>? Copy invite code</summary>
+            <summary style="cursor: pointer; font-size: 0.9rem; color: var(--fn-muted);">Using <code>riverctl</code>? Copy invite code</summary>
             <div style="margin-top: 0.5rem; position: relative;">
-                <code id="invite-code-text" style="display: block; padding: 0.75rem; background: #1a1a1a; color: #e2e8f0; border-radius: 6px; font-size: 0.8rem; word-break: break-all; user-select: all;"></code>
-                <button id="copy-invite-btn" style="position: absolute; top: 0.5rem; right: 0.5rem; background: #334155; color: white; border: none; border-radius: 4px; padding: 0.25rem 0.5rem; cursor: pointer; font-size: 0.75rem;">Copy</button>
+                <code id="invite-code-text" style="display: block; padding: 0.75rem; background: var(--fn-subtle); color: var(--fn-text); border-radius: 6px; font-size: 0.8rem; word-break: break-all; user-select: all;"></code>
+                <button id="copy-invite-btn" style="position: absolute; top: 0.5rem; right: 0.5rem; background: var(--fn-accent); color: var(--fn-on-accent); border: none; border-radius: 4px; padding: 0.25rem 0.5rem; cursor: pointer; font-size: 0.75rem;">Copy</button>
             </div>
             <p class="note" style="margin-top: 0.5rem;">Run: <code>riverctl invite accept &lt;code&gt;</code></p>
         </details>
 
         {{ if eq (.Get "hosted") "true" }}
-        <p class="note">This is a hosted demo running on our server, no install needed. River may take a moment to load the first time.</p>
+        <p class="note">This runs on a Freenet peer we host, so there's nothing to install. River may take a moment to load the first time.</p>
         {{ else }}
         <p class="note">Make sure Freenet is running. Please be patient, River may take a while to load when your peer first starts.</p>
         {{ end }}

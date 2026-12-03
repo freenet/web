@@ -33,6 +33,14 @@
 
 set -eu
 
+# Ed25519 public key that signs every release's SHA256SUMS.txt, as 64 lowercase
+# hex characters (raw 32-byte key). MUST equal FREENET_RELEASE_PUBKEY in
+# crates/core/src/bin/commands/update.rs, docker/freenet-node/release-signing-key.der,
+# scripts/gateway-auto-update.sh, scripts/install.ps1, and EXPECTED_PUBKEY_HEX
+# in .github/workflows/cross-compile.yml.
+# Assigned unconditionally, never from the environment.
+RELEASE_PUBKEY_HEX="eb2986604e34a3f985279a7e70852f3764d3347fe82074d92b1e4bc6336f8664"
+
 # Colors for output (if terminal supports it)
 if [ -t 1 ]; then
     RED='\033[0;31m'
@@ -149,7 +157,7 @@ download() {
     dest=$2
 
     if has_cmd curl; then
-        curl -fsSL "$url" -o "$dest"
+        curl --proto '=https' --tlsv1.2 -fsSL "$url" -o "$dest"
     elif has_cmd wget; then
         wget -q "$url" -O "$dest"
     else
@@ -163,7 +171,7 @@ try_download() {
     dest=$2
 
     if has_cmd curl; then
-        curl -fsSL "$url" -o "$dest" 2>/dev/null
+        curl --proto '=https' --tlsv1.2 -fsSL "$url" -o "$dest" 2>/dev/null
     elif has_cmd wget; then
         wget -q "$url" -O "$dest" 2>/dev/null
     else
@@ -171,19 +179,78 @@ try_download() {
     fi
 }
 
-# Verify SHA256 checksum of a file
+# Validate and normalize a Freenet version string. Strips at most one leading
+# 'v' and enforces strict semver so FREENET_VERSION cannot traverse URL paths.
+# Uses ENVIRON (not `awk -v`) because POSIX awk unescapes backslash sequences
+# in `-v` assignments.
+validate_version() {
+    raw_ver=$1
+    norm_ver=${raw_ver#v}
+    if [ -z "$norm_ver" ]; then
+        error "Invalid version: empty version string."
+    fi
+    if ! LC_ALL=C FREENET_VER="$norm_ver" awk 'BEGIN { exit (ENVIRON["FREENET_VER"] ~ /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?(\+[0-9A-Za-z.-]+)?$/ ? 0 : 1) }'; then
+        error "Invalid version '$raw_ver': expected strict semver X.Y.Z."
+    fi
+    printf '%s\n' "$norm_ver"
+}
+
+# Verify the extracted freenet binary reports the requested release version
+# before moving it into install_dir. Stops cross-release replay/downgrade
+# (archive filenames in SHA256SUMS.txt carry no version number).
+verify_extracted_version() {
+    bin_path=$1
+    expected_ver=${2%%+*}
+
+    if ! ver_out=$("$bin_path" --version 2>&1); then
+        error "Extracted freenet binary failed to run --version; refusing to install."
+    fi
+    reported_ver=$(printf '%s\n' "$ver_out" \
+        | LC_ALL=C grep -oE '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?' \
+        | head -n1 || true)
+    if [ "$reported_ver" != "$expected_ver" ]; then
+        error "Extracted freenet binary reported version '${reported_ver:-unknown}', expected '$expected_ver'; refusing to install."
+    fi
+}
+
+# Verify SHA256 checksum of a file (fail closed if no tool is available or on mismatch)
 verify_checksum() {
     file=$1
-    expected_hash=$2
+    expected_hash=$(printf '%s' "$2" | LC_ALL=C tr 'ABCDEF' 'abcdef')
     filename=$(basename "$file")
 
+    case "$expected_hash" in
+        *[!0123456789abcdef]*)
+            error "Invalid expected SHA256 checksum for $filename; refusing to install."
+            ;;
+    esac
+    if [ "${#expected_hash}" -ne 64 ]; then
+        error "Invalid expected SHA256 checksum length for $filename; refusing to install."
+    fi
+    if [ ! -f "$file" ]; then
+        error "File not found for checksum verification: $file"
+    fi
+
     if has_cmd sha256sum; then
-        actual_hash=$(sha256sum "$file" | cut -d' ' -f1)
+        hash_out=$(sha256sum "$file") || error "Failed to compute SHA256 checksum for $filename."
+        actual_hash=$(printf '%s\n' "$hash_out" | LC_ALL=C awk '{print tolower($1)}')
     elif has_cmd shasum; then
-        actual_hash=$(shasum -a 256 "$file" | cut -d' ' -f1)
+        hash_out=$(shasum -a 256 "$file") || error "Failed to compute SHA256 checksum for $filename."
+        actual_hash=$(printf '%s\n' "$hash_out" | LC_ALL=C awk '{print tolower($1)}')
+    elif has_cmd openssl; then
+        hash_out=$(openssl dgst -sha256 "$file") || error "Failed to compute SHA256 checksum for $filename."
+        actual_hash=$(printf '%s\n' "$hash_out" | LC_ALL=C awk '{print tolower($NF)}')
     else
-        warn "Neither sha256sum nor shasum found. Skipping checksum verification."
-        return 0
+        error "No SHA256 verification tool found (need sha256sum, shasum, or openssl); refusing to install an unverified binary."
+    fi
+
+    case "$actual_hash" in
+        *[!0123456789abcdef]*)
+            error "Failed to parse SHA256 checksum for $filename; refusing to install."
+            ;;
+    esac
+    if [ "${#actual_hash}" -ne 64 ]; then
+        error "Failed to compute SHA256 checksum for $filename; refusing to install."
     fi
 
     if [ "$actual_hash" != "$expected_hash" ]; then
@@ -194,12 +261,181 @@ The download may be corrupted or tampered with."
     fi
 }
 
-# Get expected checksum from SHA256SUMS.txt
+# Get expected SHA256 checksum from SHA256SUMS.txt using an exact filename match.
+# Strips an optional leading '*' (binary-mode sha256sum), lowercases the hash,
+# validates 64-hex format, and fails closed on missing, duplicate, or malformed entries.
 get_expected_checksum() {
     checksums_file=$1
     filename=$2
 
-    grep "$filename" "$checksums_file" | cut -d' ' -f1
+    if [ -z "$filename" ]; then
+        error "Empty filename passed to get_expected_checksum."
+    fi
+    if [ ! -s "$checksums_file" ]; then
+        error "Checksum manifest is missing or empty; refusing to install."
+    fi
+
+    matches=$(LC_ALL=C awk -v f="$filename" '
+        {
+            sub(/\r$/, "")
+        }
+        NF == 2 {
+            n = $2
+            sub(/^\*/, "", n)
+            if (n == f) {
+                print tolower($1)
+            }
+        }
+    ' "$checksums_file")
+
+    if [ -z "$matches" ]; then
+        error "Checksum not found for $filename in SHA256SUMS.txt; refusing to install."
+    fi
+
+    match_count=$(printf '%s\n' "$matches" | wc -l | tr -d '[:space:]')
+    if [ "$match_count" -ne 1 ]; then
+        error "Expected exactly one checksum entry for $filename in SHA256SUMS.txt, found $match_count; refusing to install."
+    fi
+
+    case "$matches" in
+        *[!0123456789abcdef]*)
+            error "Malformed checksum for $filename in SHA256SUMS.txt; refusing to install."
+            ;;
+    esac
+    if [ "${#matches}" -ne 64 ]; then
+        error "Malformed checksum for $filename in SHA256SUMS.txt (expected 64 hex chars, got ${#matches}); refusing to install."
+    fi
+
+    printf '%s\n' "$matches"
+}
+
+# Return 0 if the given openssl command is OpenSSL >= 3.0 (required for raw
+# ed25519 `pkeyutl -verify -rawin`). Rejects LibreSSL and OpenSSL < 3.
+is_openssl_v3() {
+    ossl_cmd=$1
+    ver_line=$("$ossl_cmd" version 2>/dev/null || true)
+    case "$ver_line" in
+        "OpenSSL "*)
+            ver_rest=${ver_line#"OpenSSL "}
+            major=${ver_rest%%.*}
+            case "$major" in
+                ''|*[!0-9]*) return 1 ;;
+            esac
+            [ "$major" -ge 3 ]
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+}
+
+# Locate an OpenSSL >= 3.0 binary, checking PATH first, then common Homebrew
+# locations on macOS (stock macOS ships LibreSSL, which lacks raw ed25519
+# `pkeyutl -rawin` verification).
+find_openssl_v3() {
+    if has_cmd openssl && is_openssl_v3 openssl; then
+        printf '%s\n' "openssl"
+        return 0
+    fi
+    for candidate in \
+        /opt/homebrew/opt/openssl@3/bin/openssl \
+        /usr/local/opt/openssl@3/bin/openssl
+    do
+        if [ -x "$candidate" ] && is_openssl_v3 "$candidate"; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Write the 44-byte Ed25519 SubjectPublicKeyInfo DER file for a 64-hex-char
+# raw public key. Uses POSIX octal printf escapes (\NNN) because POSIX sh
+# (including dash) does not interpret \xHH escapes in printf format strings.
+write_release_pubkey_der() {
+    out_file=$1
+    key_hex=$2
+
+    case "$key_hex" in
+        *[!0123456789abcdef]*)
+            printf '%s\n' "Built-in release public key is malformed." >&2
+            return 1
+            ;;
+    esac
+    if [ "${#key_hex}" -ne 64 ]; then
+        printf '%s\n' "Built-in release public key has invalid length (${#key_hex} hex chars, expected 64)." >&2
+        return 1
+    fi
+
+    full_hex="302a300506032b6570032100${key_hex}"
+    octal_seq=$(awk -v h="$full_hex" '
+        BEGIN {
+            for (i = 1; i <= length(h); i += 2) {
+                b = substr(h, i, 2)
+                hi = index("0123456789abcdef", substr(b, 1, 1)) - 1
+                lo = index("0123456789abcdef", substr(b, 2, 1)) - 1
+                printf "\\%03o", hi * 16 + lo
+            }
+        }
+    ')
+    # shellcheck disable=SC2059
+    printf "$octal_seq" > "$out_file"
+
+    der_size=$(wc -c < "$out_file" | tr -d '[:space:]')
+    if [ "$der_size" != "44" ]; then
+        printf '%s\n' "Encoded release public key DER has invalid length (${der_size} bytes, expected 44)." >&2
+        return 1
+    fi
+}
+
+# Verify detached ed25519 signature over SHA256SUMS.txt.
+# Fails closed if the manifest is missing/empty, if the signature is missing
+# or not exactly 64 bytes, or if OpenSSL >= 3.0 rejects the signature.
+# Only when OpenSSL >= 3.0 is unavailable (e.g. stock macOS with LibreSSL)
+# does this warn clearly and continue with SHA256 checksum verification.
+verify_manifest_signature() {
+    manifest_file=$1
+    sig_file=$2
+
+    if [ ! -s "$manifest_file" ]; then
+        error "SHA256SUMS.txt is missing or empty; refusing to install."
+    fi
+    if [ ! -f "$sig_file" ]; then
+        error "SHA256SUMS.txt.sig is missing; refusing to install an unverified release."
+    fi
+
+    sig_size=$(wc -c < "$sig_file" | tr -d '[:space:]')
+    case "$sig_size" in
+        ''|*[!0-9]*)
+            error "Could not determine size of SHA256SUMS.txt.sig; refusing to install."
+            ;;
+    esac
+    if [ "$sig_size" -ne 64 ]; then
+        error "SHA256SUMS.txt.sig has invalid length (${sig_size} bytes, expected 64); refusing to install."
+    fi
+
+    ossl=$(find_openssl_v3 || true)
+    if [ -z "$ossl" ]; then
+        warn "OpenSSL >= 3.0 not found; skipping ed25519 signature verification of SHA256SUMS.txt."
+        warn "Install OpenSSL 3 (e.g. 'brew install openssl@3' on macOS) to verify release signatures."
+        return 0
+    fi
+
+    key_dir=$(mktemp -d)
+    pubkey_der="$key_dir/release-pubkey.der"
+    if ! write_release_pubkey_der "$pubkey_der" "$RELEASE_PUBKEY_HEX"; then
+        rm -rf "$key_dir"
+        error "Failed to encode built-in release public key; refusing to install."
+    fi
+
+    if "$ossl" pkeyutl -verify -pubin -keyform DER -inkey "$pubkey_der" \
+        -rawin -in "$manifest_file" -sigfile "$sig_file" >/dev/null 2>&1; then
+        rm -rf "$key_dir"
+        info "Release manifest signature verified."
+    else
+        rm -rf "$key_dir"
+        error "Release signature verification failed for SHA256SUMS.txt. The release may be corrupted or tampered with; refusing to install."
+    fi
 }
 
 # Get the latest version from GitHub API
@@ -207,7 +443,7 @@ get_latest_version() {
     url="https://api.github.com/repos/freenet/freenet-core/releases/latest"
 
     if has_cmd curl; then
-        version=$(curl -fsSL "$url" | grep '"tag_name"' | sed -E 's/.*"tag_name": *"v?([^"]+)".*/\1/')
+        version=$(curl --proto '=https' --tlsv1.2 -fsSL "$url" | grep '"tag_name"' | sed -E 's/.*"tag_name": *"v?([^"]+)".*/\1/')
     elif has_cmd wget; then
         version=$(wget -qO- "$url" | grep '"tag_name"' | sed -E 's/.*"tag_name": *"v?([^"]+)".*/\1/')
     else
@@ -331,14 +567,41 @@ should_refresh_system_unit() {
 }
 
 # Decide whether a fresh supervised Linux install should be a system service
-# or a user service. Pure function of two booleans so it is unit-testable.
-#   $1 = am_root     ("1"/"0")
-#   $2 = can_elevate ("1"/"0" - root, or sudo available)
+# or a user service. Pure function so it is unit-testable.
+#   $1 = am_root       ("1"/"0")
+#   $2 = can_elevate   ("1"/"0" - root, or sudo available)
+#   $3 = install_dir   (path to the install directory, to detect user-local dirs)
+#   $4 = selinux       ("1"/"0" - SELinux enabled; passed in, not probed, so
+#                       this stays a pure function and stays unit-testable)
 # Echoes "system" or "user". A system service is preferred whenever we can
-# elevate (it runs at boot, survives logout, and is the most reliable choice
-# on headless servers); otherwise we fall back to a user service (which the
-# binary sets up with lingering enabled).
+# elevate, EXCEPT on an SELinux system where the binary lives under $HOME: there
+# the binary's context is correct for user execution, and a system service
+# running it would inherit init_t and trigger denials (#4924). Off SELinux the
+# behaviour is exactly what it was before.
 decide_linux_service_mode() {
+    # A binary in a user-local directory (e.g. ~/.local/bin, ~/projects) uses a
+    # user service ON SELINUX SYSTEMS ONLY: the binary's context there is
+    # correct for user execution, and a system service running it would inherit
+    # init_t and trigger denials (#4924).
+    #
+    # The SELinux condition is what makes this a bug fix rather than a policy
+    # change. $install_dir defaults to $HOME/.local/bin for everyone, so
+    # applying the rule unconditionally would silently flip every ordinary
+    # Linux install from a system service to a user service — losing start-at-
+    # boot and survive-logout for the large majority of users who have no
+    # SELinux at all. Gate first, then decide.
+    # `[ "$1" != "1" ]`: never route a ROOT install here. `curl | sudo sh` resets
+    # HOME to /root, so install_dir becomes /root/.local/bin and matches the
+    # `*/.local/*` arm below. Without this guard that lands in `setup_service`'s
+    # user branch, which — unlike the system branch (four root guards) — has
+    # none, and `install_user_service` would either fail obscurely for uid 0 or
+    # install a root-owned user service running the node as root out of /root.
+    # A root install keeps the system service and its guards; SELinux routing is
+    # for a user installing their own binary under their own home.
+    if [ "${4:-0}" = "1" ] && [ "$1" != "1" ] && is_user_local_dir "$3"; then
+        echo "user"
+        return
+    fi
     if [ "$1" = "1" ] || [ "$2" = "1" ]; then
         echo "system"
     else
@@ -346,15 +609,78 @@ decide_linux_service_mode() {
     fi
 }
 
+# Does this install directory belong to the invoking user rather than the system?
+#   $1 = install_dir
+# Used both by the routing decision and by the existing-system-unit warning, so
+# the two cannot drift apart.
+is_user_local_dir() {
+    case "$1" in
+        */.local/*) return 0 ;;
+    esac
+    # The `case` is deliberate: "${HOME}/"* requires a path separator after
+    # $HOME. A plain "$HOME"* prefix match would also match siblings like
+    # /home/aliceproject when HOME=/home/alice (see the prefix-match regression
+    # tests in scripts/test-install-sh.sh).
+    [ -n "${HOME:-}" ] && case "$1" in "${HOME}/"*) return 0 ;; esac
+    return 1
+}
+
+# Is SELinux actually in force on this machine?
+#
+# `selinuxenabled` exits 0 only when SELinux is enabled, and is absent
+# entirely on the systems that never had it — so the common case answers "no"
+# without running anything. Permissive counts as enabled on purpose: the
+# denials are logged rather than enforced, and an install that only works
+# until someone runs `setenforce 1` is not an install that works.
+selinux_active() {
+    # `/sys/fs/selinux/enforce` is what `selinuxenabled` checks internally, and
+    # checking it directly removes a PATH dependency that would otherwise make
+    # this whole fix a silent no-op: `selinuxenabled` lives in /usr/sbin, which
+    # a `curl | sh` run from cron or a non-login RHEL shell need not have.
+    [ -e /sys/fs/selinux/enforce ] && return 0
+    # stdout is redirected as well as stderr on purpose. `resolve_service_action`
+    # is consumed via command substitution and matched by a `case` with no
+    # default arm, so one stray line here would install NO service at all and
+    # say nothing — the silent unsupervised node this installer exists to stop.
+    has_cmd selinuxenabled && selinuxenabled >/dev/null 2>&1
+}
+
+# Restore SELinux context on installed binaries (no-op on non-SELinux systems).
+# Without this, binaries moved from /tmp may inherit an incorrect label
+# (e.g. gconf_home_t) that blocks execution by systemd.
+#   $1 = install_dir
+restore_install_context() {
+    if has_cmd restorecon; then
+        # `|| true` is required (non-SELinux systems, and `set -e`), but a
+        # genuine refusal must not be silent: the user would then hit exactly
+        # the 203/EXEC from #4924 with nothing pointing at the cause.
+        if ! restorecon -v "$1/freenet" "$1/fdev" >/dev/null 2>&1; then
+            warn "Could not restore the SELinux context on the installed binaries."
+            warn "If the service fails to start with status=203/EXEC, run:"
+            warn "    restorecon -v $1/freenet $1/fdev"
+        fi
+    fi
+}
+
 # Resolve the effective Linux service action, honoring any existing install so
 # a re-run refreshes it instead of creating a duplicate of the other type.
 #   $1 = interactive ("1"/"0")
+#   $2 = install_dir (path to the install directory)
 # Echoes "system" or "user".
 resolve_service_action() {
     interactive=$1
+    install_dir=${2:-"$HOME/.local/bin"}
 
     # Existing install wins: refresh the same kind we already have.
     if has_system_unit; then
+        # Deliberate, and it leaves half of #4924 unfixed for exactly the people
+        # who reported it: an affected user already HAS a system unit — that unit
+        # is the bug — so this returns before the SELinux routing below can run.
+        # The relabel half (`restore_install_context`, 203/EXEC) still reaches
+        # them because it runs unconditionally; the init_t AVCs do not. Creating
+        # a second unit here would be worse (duplicate services, orphaned data).
+        # `setup_service` explains it to the user — NOT here: `warn` writes to
+        # stdout, and this function's stdout IS its return value.
         echo "system"
         return
     fi
@@ -378,7 +704,12 @@ resolve_service_action() {
         can_elevate=1
     fi
 
-    decide_linux_service_mode "$am_root" "$can_elevate"
+    selinux=0
+    if selinux_active; then
+        selinux=1
+    fi
+
+    decide_linux_service_mode "$am_root" "$can_elevate" "$install_dir" "$selinux"
 }
 
 # Loud warning printed whenever a node is left unsupervised.
@@ -416,7 +747,25 @@ setup_service() {
     fi
 
     # Linux.
-    action=$(resolve_service_action "$interactive")
+    action=$(resolve_service_action "$interactive" "$(dirname "$bin")")
+
+    # The existing-system-unit early return in resolve_service_action keeps the
+    # system service, which is right (a second unit would orphan the first's
+    # data) but leaves half of #4924 unfixed for precisely the users who
+    # reported it: the relabel below fixes their 203/EXEC, the init_t AVCs need
+    # the user-service routing that early return skips. Say so rather than
+    # leaving them with silence and a service that still gets denied.
+    if [ "$action" = "system" ] && has_system_unit \
+        && selinux_active && is_user_local_dir "$(dirname "$bin")"; then
+        warn "SELinux is enabled and Freenet is installed under your home"
+        warn "directory, but an existing SYSTEM service was found and is kept."
+        warn "A system service running a home-directory binary inherits init_t"
+        warn "and can be denied by SELinux (see issue #4924)."
+        warn "To switch to a user service:"
+        warn "    sudo $bin service uninstall --system"
+        warn "    then re-run this installer"
+    fi
+
     case "$action" in
         system)
             # Refresh guard: an existing system unit is re-templated using the
@@ -547,6 +896,16 @@ setup_service() {
                 warn_unsupervised "$bin"
             fi
             ;;
+        *)
+            # Unreachable by construction — but a `case` with no default arm
+            # fails SILENTLY, installing no service and saying nothing, which is
+            # the one outcome this installer must never produce. If a helper
+            # inside resolve_service_action ever leaks a line to stdout, the
+            # captured value stops matching and we land here. Say so and fall
+            # back to the loud unsupervised warning.
+            warn "Could not determine the service type (got: '$action')."
+            warn_unsupervised "$bin"
+            ;;
     esac
 }
 
@@ -582,13 +941,13 @@ main() {
 
     info "Detected platform: $os ($arch)"
 
-    # Get version
+    # Get and validate version (strips optional leading 'v', enforces strict semver)
     if [ -n "${FREENET_VERSION:-}" ]; then
-        version="$FREENET_VERSION"
+        version=$(validate_version "$FREENET_VERSION")
         info "Installing specified version: $version"
     else
         info "Fetching latest version..."
-        version=$(get_latest_version)
+        version=$(validate_version "$(get_latest_version)")
         info "Latest version: $version"
     fi
 
@@ -605,15 +964,22 @@ main() {
     tmp_dir=$(mktemp -d)
     trap 'rm -rf "$tmp_dir"' EXIT
 
-    # Download checksums first
+    # Download and authenticate checksum manifest before trusting any binary
     info "Downloading checksums..."
     checksums_url="https://github.com/freenet/freenet-core/releases/download/v${version}/SHA256SUMS.txt"
-    if ! download "$checksums_url" "$tmp_dir/SHA256SUMS.txt" 2>/dev/null; then
-        warn "SHA256SUMS.txt not available for this release. Skipping checksum verification."
-        checksums_available=false
-    else
-        checksums_available=true
+    if ! download "$checksums_url" "$tmp_dir/SHA256SUMS.txt"; then
+        error "Failed to download SHA256SUMS.txt for version $version; refusing to install an unverified release."
     fi
+    if [ ! -s "$tmp_dir/SHA256SUMS.txt" ]; then
+        error "SHA256SUMS.txt is empty for version $version; refusing to install."
+    fi
+
+    info "Downloading release signature..."
+    sig_url="https://github.com/freenet/freenet-core/releases/download/v${version}/SHA256SUMS.txt.sig"
+    if ! download "$sig_url" "$tmp_dir/SHA256SUMS.txt.sig"; then
+        error "Failed to download SHA256SUMS.txt.sig for version $version; refusing to install an unverified release."
+    fi
+    verify_manifest_signature "$tmp_dir/SHA256SUMS.txt" "$tmp_dir/SHA256SUMS.txt.sig"
 
     # Download freenet (try musl first, fall back to gnu for older releases)
     info "Downloading freenet..."
@@ -635,16 +1001,10 @@ main() {
         fi
     fi
 
-    # Verify freenet checksum
-    if [ "$checksums_available" = true ]; then
-        expected_hash=$(get_expected_checksum "$tmp_dir/SHA256SUMS.txt" "$freenet_archive")
-        if [ -n "$expected_hash" ]; then
-            info "Verifying freenet checksum..."
-            verify_checksum "$tmp_dir/freenet.tar.gz" "$expected_hash"
-        else
-            warn "Checksum not found for $freenet_archive"
-        fi
-    fi
+    # Verify freenet checksum (fail closed)
+    expected_hash=$(get_expected_checksum "$tmp_dir/SHA256SUMS.txt" "$freenet_archive")
+    info "Verifying freenet checksum..."
+    verify_checksum "$tmp_dir/freenet.tar.gz" "$expected_hash"
 
     # Download fdev (use same target as freenet)
     info "Downloading fdev..."
@@ -659,16 +1019,10 @@ main() {
         error "Failed to download fdev binary for version $version"
     fi
 
-    # Verify fdev checksum
-    if [ "$checksums_available" = true ]; then
-        expected_hash=$(get_expected_checksum "$tmp_dir/SHA256SUMS.txt" "$fdev_archive")
-        if [ -n "$expected_hash" ]; then
-            info "Verifying fdev checksum..."
-            verify_checksum "$tmp_dir/fdev.tar.gz" "$expected_hash"
-        else
-            warn "Checksum not found for $fdev_archive"
-        fi
-    fi
+    # Verify fdev checksum (fail closed)
+    expected_hash=$(get_expected_checksum "$tmp_dir/SHA256SUMS.txt" "$fdev_archive")
+    info "Verifying fdev checksum..."
+    verify_checksum "$tmp_dir/fdev.tar.gz" "$expected_hash"
 
     # Warn about glibc compatibility if using fallback
     if [ "$using_fallback" = true ]; then
@@ -680,6 +1034,17 @@ main() {
     info "Extracting binaries..."
     tar -xzf "$tmp_dir/freenet.tar.gz" -C "$tmp_dir"
     tar -xzf "$tmp_dir/fdev.tar.gz" -C "$tmp_dir"
+
+    # Verify extracted binaries exist and report the expected version BEFORE
+    # stopping any running service or moving binaries into install_dir.
+    if [ ! -f "$tmp_dir/freenet" ]; then
+        error "Failed to extract freenet binary from archive"
+    fi
+    if [ ! -f "$tmp_dir/fdev" ]; then
+        error "Failed to extract fdev binary from archive"
+    fi
+    chmod +x "$tmp_dir/freenet" "$tmp_dir/fdev"
+    verify_extracted_version "$tmp_dir/freenet" "$version"
 
     # Check if freenet is already installed and running
     if [ -f "$install_dir/freenet" ]; then
@@ -702,19 +1067,13 @@ main() {
         fi
     fi
 
-    # Verify extracted binaries exist
-    if [ ! -f "$tmp_dir/freenet" ]; then
-        error "Failed to extract freenet binary from archive"
-    fi
-    if [ ! -f "$tmp_dir/fdev" ]; then
-        error "Failed to extract fdev binary from archive"
-    fi
-
     # Install binaries (all paths quoted for safety with spaces/special chars)
     info "Installing to $install_dir..."
     mv -- "$tmp_dir/freenet" "$install_dir/freenet"
     mv -- "$tmp_dir/fdev" "$install_dir/fdev"
     chmod +x "$install_dir/freenet" "$install_dir/fdev"
+
+    restore_install_context "$install_dir"
 
     # Verify the installed binary works
     if ! "$install_dir/freenet" --version >/dev/null 2>&1; then

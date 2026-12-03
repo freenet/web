@@ -1,3 +1,13 @@
+// Diagram colours from the Freenet design language (fn-tokens.css): base is
+// --fn-node, emphasis and text are --fn-text, and the request path is
+// --fn-success. Repeated here as literals because the drawing code needs RGB
+// triplets for its alpha strokes; keep them in step with the tokens.
+const SWR_BLUE = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
+    ? { base: '#A9C6D0', emph: '#E7EFEE', rgb: '169, 198, 208', text: '#E7EFEE',
+        path: 'rgba(165, 201, 156, 0.7)', pathRim: '#A5C99C' }
+    : { base: '#30586B', emph: '#173442', rgb: '48, 88, 107', text: '#173442',
+        path: 'rgba(53, 99, 71, 0.8)', pathRim: '#356347' };
+
 // Wait for D3.js to be available
 function waitForD3() {
     return new Promise((resolve) => {
@@ -84,7 +94,7 @@ async function initVisualization() {
         ctx.clearRect(0, 0, width, height);
 
         // Draw links
-        ctx.strokeStyle = 'rgba(0, 127, 255, 0.3)'; // Using semi-transparent blue
+        ctx.strokeStyle = `rgba(${SWR_BLUE.rgb}, 0.3)`;
         links.forEach(link => {
             ctx.beginPath();
             ctx.moveTo(link.source.x, link.source.y);
@@ -95,7 +105,7 @@ async function initVisualization() {
         // Draw the complete path up to current segment
         if (currentPath.length > 1) {
             // Draw the completed segments
-            ctx.strokeStyle = 'rgba(0, 204, 0, 0.6)'; // Using semi-transparent green
+            ctx.strokeStyle = SWR_BLUE.path;
             ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.moveTo(currentPath[0].x, currentPath[0].y);
@@ -115,8 +125,8 @@ async function initVisualization() {
             const x = start.x + (end.x - start.x) * animationProgress;
             const y = start.y + (end.y - start.y) * animationProgress;
             
-            ctx.fillStyle = '#008800'; // Darker green
-            ctx.strokeStyle = '#00cc00'; // Bright green
+            ctx.fillStyle = SWR_BLUE.pathRim;
+            ctx.strokeStyle = SWR_BLUE.pathRim;
             ctx.beginPath();
             ctx.arc(x, y, 8, 0, 2 * Math.PI);
             ctx.fill();
@@ -126,16 +136,16 @@ async function initVisualization() {
         // Draw nodes
         peers.forEach(peer => {
             if (peer === sourceNode) {
-                ctx.fillStyle = '#007FFF'; // Bright blue
-                ctx.strokeStyle = '#0052cc'; // Darker blue
+                ctx.fillStyle = SWR_BLUE.base;
+                ctx.strokeStyle = SWR_BLUE.emph;
                 ctx.lineWidth = 2;
             } else if (peer === targetNode) {
-                ctx.fillStyle = '#007FFF'; // Bright blue
-                ctx.strokeStyle = '#0052cc'; // Darker blue
+                ctx.fillStyle = SWR_BLUE.base;
+                ctx.strokeStyle = SWR_BLUE.emph;
                 ctx.lineWidth = 2;
             } else {
-                ctx.fillStyle = '#007FFF'; // Bright blue
-                ctx.strokeStyle = 'rgba(0, 82, 204, 0.2)'; // Dark blue with transparency
+                ctx.fillStyle = SWR_BLUE.base;
+                ctx.strokeStyle = `rgba(${SWR_BLUE.rgb}, 0.2)`;
                 ctx.lineWidth = 1;
             }
             ctx.beginPath();
@@ -146,7 +156,7 @@ async function initVisualization() {
 
         // Add labels for source and target
         ctx.font = '14px Arial';
-        ctx.fillStyle = 'black';
+        ctx.fillStyle = SWR_BLUE.text;
         
         function positionLabel(node) {
             // Calculate angle relative to center
@@ -251,7 +261,7 @@ async function initVisualization() {
         animationProgress = 0;
 
         // Draw the complete path immediately
-        ctx.strokeStyle = 'rgba(0, 127, 255, 0.3)'; // Lighter blue for complete path
+        ctx.strokeStyle = `rgba(${SWR_BLUE.rgb}, 0.3)`;
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(path[0].x, path[0].y);

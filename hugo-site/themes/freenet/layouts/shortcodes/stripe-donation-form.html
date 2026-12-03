@@ -1,21 +1,45 @@
 <div id="stripe-donation-form" style="max-width: 400px; margin: auto; padding: 20px; border: 1px solid #ccc; border-radius: 10px; background-color: #f9f9f9;">
     <form id="payment-form">
+    {{/* These tiers are NOT free to change. Each one needs a matching per-amount
+         notary keypair on the API host (notary_certificate_{amount}.pem and
+         notary_signing_key_{amount}.pem, see rust/api/src/delegates.rs), in the
+         flat files AND in every month of the notary schedule, so adding a tier
+         means a master-key session (rust/api/README.md). An amount with no
+         keypair fails when the donation is quoted, before any charge.
+
+         Fixed tiers are also load-bearing for anonymity: the amount is written
+         into the certificate and is visible to anyone who verifies it, so a
+         free-form amount would be near-unique. Do not add a custom-amount field.
+
+         The high tiers ($2,500 and $10,000) exceed what many consumer cards
+         will authorise. That is a clean decline with no charge, not a
+         charged-without-a-key failure, but expect a proportion of attempts on
+         those two to fail at the card step.
+
+         If you change this list, update the prose that names the tiers in
+         hugo-site/content/ghostkey/_index.md ("Why the amounts are fixed").
+
+         Go-template comment rather than an HTML one so this stays in source
+         without shipping to every visitor. */}}
     <div id="amount-options" style="margin-bottom: 20px;">
         <label class="donation-amount-label"><input type="radio" name="amount" value="1" required> $1</label>
         <label class="donation-amount-label"><input type="radio" name="amount" value="5" checked> $5</label>
         <label class="donation-amount-label"><input type="radio" name="amount" value="20"> $20</label>
         <label class="donation-amount-label"><input type="radio" name="amount" value="50"> $50</label>
         <label class="donation-amount-label"><input type="radio" name="amount" value="100"> $100</label>
+        <label class="donation-amount-label"><input type="radio" name="amount" value="500"> $500</label>
+        <label class="donation-amount-label"><input type="radio" name="amount" value="2500"> $2,500</label>
+        <label class="donation-amount-label"><input type="radio" name="amount" value="10000"> $10,000</label>
     </div>
     <div id="payment-element" style="margin-bottom: 20px;">
       <!-- Stripe Elements will be inserted here -->
     </div>
-    <div id="payment-message" role="alert" style="color: red; margin-bottom: 10px;"></div>
-    <button id="submit" class="button is-primary" style="width: 100%; padding: 10px; background-color: #0066cc; color: white; border: none; border-radius: 5px;">
+    <div id="payment-message" role="alert" style="color: var(--fn-danger); margin-bottom: 10px;"></div>
+    <button id="submit" class="button is-primary" style="width: 100%; padding: 10px; background-color: var(--color-primary); color: var(--fn-on-accent); border: none; border-radius: 5px;">
       <div class="spinner hidden" id="spinner"></div>
       <span id="button-text">Donate</span>
     </button>
-    <div id="error-message" style="margin-top: 20px; color: red;"></div>
+    <div id="error-message" style="margin-top: 20px; color: var(--fn-danger);"></div>
   </form>
 </div>
 
@@ -75,11 +99,22 @@
         loader: 'auto',
       });
 
+      // Suppress Stripe Link. Its inline signup asks for email, phone number,
+      // and full name at the moment of payment, which directly contradicts what
+      // a Ghost Key is for: a donor who came here for an unlinkable identity
+      // should not be asked to hand over contact details to complete the
+      // donation. `wallets.link` is the documented lever for this.
+      //
+      // This replaces a `linkAuthenticationElement` option that was silently
+      // doing nothing. It is not a valid key for elements.create('payment'),
+      // whose options are layout, defaultValues, business, paymentMethodOrder,
+      // fields, readOnly, terms, wallets and applePay. Unknown keys are ignored
+      // rather than rejected, so the Link prompt had been showing in production
+      // despite the apparent intent to disable it.
       const paymentElementOptions = {
         layout: "tabs",
-        linkAuthenticationElement: {
-          type: "auto",
-          visibility: "never",
+        wallets: {
+          link: "never",
         },
       };
 
@@ -160,10 +195,33 @@
     event.preventDefault();
     setLoading(true);
 
+    // Carry `return_to` across the Stripe round trip, so the success page can
+    // offer the donor the way back to the app that sent them here. Stripe
+    // preserves the query string on `return_url` and appends its own params.
+    //
+    // Only a syntactically valid Freenet contract id is passed on. The vault
+    // validates it again and independently, and only ever builds a
+    // same-origin `/v1/contract/web/<id>/` path from it, so this is about not
+    // propagating junk rather than about being the security boundary.
+    const params = new URLSearchParams(window.location.search);
+    const returnTo = params.get('return_to');
+    const returnPath = params.get('return_path');
+    let returnToParam = '';
+    if (returnTo && /^[1-9A-HJ-NP-Za-km-z]{32,50}$/.test(returnTo)) {
+      returnToParam = `?return_to=${encodeURIComponent(returnTo)}`;
+      // A route only means anything alongside a contract id, so it rides only
+      // when one is present. The vault validates it again and is the authority
+      // on whether it can escape the contract; this just avoids carrying junk
+      // through a payment flow.
+      if (returnPath) {
+        returnToParam += `&return_path=${encodeURIComponent(returnPath)}`;
+      }
+    }
+
     const { error } = await stripe.confirmPayment({
       elements,
       confirmParams: {
-        return_url: `${window.location.origin}/ghostkey/success`,
+        return_url: `${window.location.origin}/ghostkey/success${returnToParam}`,
       },
     });
 

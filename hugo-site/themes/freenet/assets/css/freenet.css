@@ -1,6 +1,6 @@
 /* Hover effect for navbar item */
 .navbar-item:hover .logo-text {
-    color: #007bff; /* Preferred hover color */
+    color: var(--accent-text);
 }
 
 /* Logo container styling */
@@ -16,14 +16,14 @@
 
 .logo-text {
     margin-left: 0.5rem !important;
-    font-family: 'Leto', sans-serif !important;
+    /* Inter 600, normal case, -0.025em: the design language's proposed
+       wordmark. ('Leto' was named here but never loaded, so the old wordmark
+       was whatever sans-serif the visitor's system substituted.) */
+    font-family: var(--font-display) !important;
     font-size: 1.5rem !important;
-    font-weight: 700 !important;
-    background: radial-gradient(circle, #000000 0%, #404040 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-    color: transparent;
+    font-weight: 600 !important;
+    letter-spacing: -0.025em;
+    color: var(--text-strong);
 }
 
 /* Override Bulma's navbar-item styles for the logo */
@@ -37,7 +37,7 @@
 
 /* Box and date styling */
 .box {
-    background-color: #F8FAFC;
+    background-color: var(--fn-surface);
 }
 
 .box h2 {
@@ -51,7 +51,7 @@
 .news-meta p {
     font-size: 0.9rem;
     line-height: 1.4;
-    color: #666;
+    color: var(--fn-muted);
 }
 
 .news-meta .author,
@@ -66,26 +66,63 @@
 
 .news-meta .icon {
     margin-right: 0.25rem;
-    color: #999;
+    color: var(--fn-muted);
 }
 
 /* Dark mode adjustments */
 @media (prefers-color-scheme: dark) {
     .news-meta p {
-        color: #b0b0b0;
+        color: var(--fn-muted);
     }
 
     .news-meta .icon {
-        color: #909090;
+        color: var(--fn-muted);
     }
 }
 
-/* Custom font and color variables */
+/* Site role variables, mapped onto the Freenet design-language tokens.
+
+   Every colour here is a semantic --fn-* token from fn-tokens.css, which
+   switches between the light and dark schemes on its own (prefers-color-scheme,
+   or data-theme on <html>). So these roles no longer need a separate dark
+   block: declaring them once is enough for both schemes.
+
+   The old blue (#0066CC / #79a7d6) is gone. The design language's accent is a
+   deep teal in light mode and pale sea-glass in dark mode, and text on a filled
+   accent button is --fn-on-accent (white in light, deep ink in dark), never a
+   hardcoded white. */
 :root {
-    --font-display: 'Outfit', system-ui, sans-serif;
-    --font-body: 'Source Sans 3', system-ui, sans-serif;
-    --color-primary: #0066CC;
-    --color-primary-hover: #004C99;
+    --font-display: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --font-code: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+    --color-primary: var(--fn-accent);        /* button fill; --fn-on-accent sits on this */
+    --color-primary-hover: var(--fn-accent-hover);
+    --accent-text: var(--fn-accent);          /* accent used AS text, on the page ground */
+    --focus-ring: var(--fn-focus);
+
+    --text-strong: var(--fn-text);    /* headings, .title, strong, table headers */
+    --text: var(--fn-muted);          /* .subtitle, navbar items, .box */
+    --border: var(--fn-border);
+    --surface: var(--fn-surface);     /* dropdown and box backgrounds */
+    --surface-soft: var(--fn-subtle); /* blockquote, tag, hr */
+    --navbar-item-hover: var(--fn-selected);
+
+    --code-color: var(--fn-text);
+    --code-background: var(--fn-subtle);
+
+    /* Reading measure. Body text was running the full container width, which
+       is ~175 characters on a 1600px screen; comfortable reading is roughly
+       45-90, with long-form copy best kept near the middle of that range.
+
+       --measure-container sizes the article column on prose pages, so the
+       heading and body move together. --measure is the per-block fallback for
+       prose inside a full-width layout (the homepage), where the container has
+       to stay wide for the hero and the card grid. --breakout is how far
+       figures may extend past the column. */
+    --measure-container: 42rem;
+    --measure-content: calc(var(--measure-container) - 2rem); /* less .container padding */
+    --breakout: 52rem;
+    --measure: 66ch;
 }
 
 /* Hero section styling for homepage */
@@ -96,10 +133,21 @@
 .home .content h1:first-child {
     font-size: 2.75rem;
     margin-bottom: 1.5rem;
-    background: linear-gradient(135deg, #005cbf 0%, #0066CC 50%, #00a6ff 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
+    color: var(--text-strong);
+}
+
+/* Brand-level hero headline: the design language's display style. Large and
+   light (Inter 400) with tight tracking, rather than heavy and bold; the
+   website is where the language allows itself to be expressive. The !important
+   on font-size beats the global mobile h1 clamp further down, which is sized
+   for ordinary page titles. */
+.home .content h1.hero-display {
+    font-size: var(--fn-size-display) !important;
+    font-weight: 400;
+    letter-spacing: -0.04em;
+    line-height: 1.1;
+    max-width: 14ch;
+    margin-bottom: 1.5rem;
 }
 
 /* News section styling */
@@ -118,12 +166,12 @@
 }
 
 #latest-news-container li:hover {
-    background-color: rgba(0, 127, 255, 0.05);
-    border-left-color: var(--color-primary);
+    background-color: color-mix(in srgb, var(--fn-accent) 6%, transparent);
+    border-left-color: var(--accent-text);
 }
 
 #latest-news-container li strong {
-    color: #64748b;
+    color: var(--fn-muted);
     font-weight: 500;
     font-size: 0.9rem;
 }
@@ -149,28 +197,25 @@
 .cta-button {
     display: inline-block;
     margin: 0;
-    background: linear-gradient(135deg, #0066CC 0%, #004C99 100%);
-    color: #ffffff !important;
+    background: var(--color-primary);
+    color: var(--fn-on-accent) !important;
     border: none;
     font-family: var(--font-display);
     font-weight: 600;
-    padding: 0.875rem 2rem;
-    border-radius: 8px;
-    transition: all 0.2s ease;
-    box-shadow: 0 4px 14px rgba(0, 127, 255, 0.25);
+    min-height: 44px;
+    padding: 0.75rem 1.5rem;
+    border-radius: var(--fn-radius-md);
+    transition: background-color var(--fn-duration-fast) var(--fn-ease);
 }
 
 .cta-button:hover {
-    background: linear-gradient(135deg, #0066cc 0%, #005cbf 100%);
-    box-shadow: 0 6px 20px rgba(0, 127, 255, 0.35);
-    transform: translateY(-1px);
-    color: #ffffff !important;
+    background: var(--color-primary-hover);
+    color: var(--fn-on-accent) !important;
 }
 
 /* Outlined secondary CTA. Same size and hit target as .cta-button so the River
    entry point reads as a real choice rather than a footnote, but hollow rather
-   than filled so Install stays the primary action. The hosted-demo caveat lives
-   in .cta-note directly beneath, not in the button label.
+   than filled so Install stays the primary action.
 
    This supersedes an earlier bare-text-link .cta-secondary, which was kept
    deliberately subordinate so the self-hosted path stayed front and center.
@@ -181,50 +226,21 @@
     margin: 0;
     font-family: var(--font-display);
     font-weight: 600;
-    color: #0066CC !important;
+    color: var(--fn-text) !important;
     background: transparent;
-    /* Alpha is chosen against the COMPOSITED colour, not the solid one: 0.35
-       composites to 1.70:1 on this background, well under the 3:1 that WCAG
-       1.4.11 asks of a control boundary. 0.7 composites to ~3.1:1 and still
-       reads as hollow rather than filled. */
-    border: 2px solid rgba(0, 102, 204, 0.7);
-    padding: calc(0.875rem - 2px) calc(1.75rem - 2px);
-    border-radius: 8px;
+    /* --fn-control-border is the token for a required control boundary; it is
+       chosen to clear the 3:1 that WCAG 1.4.11 asks of one in both schemes. */
+    border: 1px solid var(--fn-control-border);
+    min-height: 44px;
+    padding: calc(0.75rem - 1px) calc(1.5rem - 1px);
+    border-radius: var(--fn-radius-md);
     text-decoration: none;
-    transition: all 0.2s ease;
+    transition: background-color var(--fn-duration-fast) var(--fn-ease);
 }
 
 .cta-secondary-btn:hover {
-    border-color: #0066CC;
-    background: rgba(0, 102, 204, 0.06);
-    transform: translateY(-1px);
+    background: var(--fn-selected);
     text-decoration: none;
-}
-
-/* Caveat under the CTA row: the browser option is a hosted demo. Quiet, but
-   present, so the homepage never implies the demo is decentralized. */
-.cta-note {
-    margin: -2.25rem 0 3.25rem 0;
-    max-width: 34rem;
-    font-size: 0.9rem;
-    line-height: 1.5;
-    color: #64748b;
-}
-
-@media (prefers-color-scheme: dark) {
-    .cta-secondary-btn {
-        color: #4da6ff !important;
-        border-color: rgba(77, 166, 255, 0.65);
-    }
-
-    .cta-secondary-btn:hover {
-        border-color: #4da6ff;
-        background: rgba(77, 166, 255, 0.1);
-    }
-
-    .cta-note {
-        color: #94a3b8;
-    }
 }
 
 /* ---- Hero: copy on the left, a real screenshot of River on the right ----
@@ -234,14 +250,26 @@
     display: grid;
     grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
     gap: 3rem;
-    /* Deliberately start, not center. The webfonts load with display=swap, so
-       the copy column reflows when they arrive; centering turned that reflow
-       into a vertical translation of the screenshot and everything below it,
-       measuring CLS 0.12 at 1280px. Anchoring to the top keeps the shift local
-       to the copy. Capping the screenshot height (below) is what keeps the two
-       columns close enough in height for start-alignment to look balanced. */
-    align-items: start;
-    margin-bottom: 1rem;
+    /* Centered, so the screenshot sits in the middle of the taller copy
+       column instead of leaving a gap beneath it.
+
+       This used to be start-aligned on purpose: the webfonts loaded with
+       display=swap, the copy column reflowed when they arrived, and centering
+       turned that reflow into a vertical shift of the screenshot (CLS 0.12 at
+       1280px). Both faces are now font-display: optional (base.css), which
+       never swaps a face in mid-view, so that reflow cannot happen. The
+       stacked layout below 1024px still resets this to start. */
+    align-items: center;
+    /* The gap to the cards below lives here, not in .cta-row's bottom margin,
+       so the copy column has no trailing space to throw the centering off.
+       6rem matches the old gap: this margin collapses with .home-sections'
+       2.5rem top margin, whereas the old .cta-row margin (inside a grid item)
+       added to it. */
+    margin-bottom: 6rem;
+}
+
+.hero-grid .cta-row {
+    margin-bottom: 0;
 }
 
 .hero-copy > :first-child {
@@ -254,16 +282,17 @@
     display: block;
     border-radius: 14px;
     overflow: hidden;
-    border: 1px solid rgba(0, 0, 0, 0.08);
-    background: #ffffff;
-    box-shadow: 0 18px 50px rgba(15, 23, 42, 0.16);
+    border: 1px solid var(--fn-border);
+    background: var(--fn-surface);
+    /* A real window, so it keeps some elevation, but quiet: the design
+       language reserves shadow for genuine elevation and avoids heavy ones. */
+    box-shadow: 0 12px 32px color-mix(in srgb, var(--fn-text) 10%, transparent);
     text-decoration: none;
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    transition: border-color var(--fn-duration-normal) var(--fn-ease);
 }
 
 .home-browser:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 22px 60px rgba(15, 23, 42, 0.22);
+    border-color: var(--fn-control-border);
 }
 
 .home-chrome {
@@ -271,7 +300,7 @@
     align-items: center;
     gap: 0.5rem;
     padding: 0.6rem 0.85rem;
-    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+    border-bottom: 1px solid var(--fn-border);
     min-width: 0;
 }
 
@@ -279,7 +308,7 @@
     width: 11px;
     height: 11px;
     border-radius: 50%;
-    background: rgba(15, 23, 42, 0.16);
+    background: var(--fn-border);
     flex: none;
 }
 
@@ -291,11 +320,12 @@
     min-width: 0;
     flex: 0 1 auto;
     font-size: 0.78rem;
-    /* #64748b measured 4.34:1 on this background, under the 4.5:1 AA bar for
-       text this size. It is chrome, but it is still rendered text. */
-    color: #556070;
-    background: #f1f5f9;
-    border: 1px solid rgba(0, 0, 0, 0.08);
+    /* Chrome, but still rendered text at this size, so it uses --fn-muted,
+       which holds 4.5:1 on --fn-subtle in both schemes (an older #64748b
+       measured only 4.34:1 here). */
+    color: var(--fn-muted);
+    background: var(--fn-subtle);
+    border: 1px solid var(--fn-border);
     border-radius: 6px;
     padding: 0.22rem 0.7rem;
     white-space: nowrap;
@@ -308,12 +338,15 @@
 }
 
 /* Natural aspect ratio, no cropping. A fixed height with object-fit: cover was
-   tried and reverted: the light and dark screenshots have different aspect
-   ratios (1379x1269 against 1290x867), so any height tall enough to suit the
-   light one crops the DARK one horizontally, which removed the member list
-   entirely and sliced message text mid-word. The two schemes therefore have
-   slightly different hero heights, which nobody sees, and both show the whole
-   screenshot, which everybody does.
+   tried and reverted back when the two screenshots had different aspect ratios
+   (1379x1269 light against 1290x867 dark): any height tall enough for the light
+   one cropped the DARK one horizontally, removing the member list and slicing
+   message text mid-word.
+
+   Both are now captured in one pass at the same viewport, so they are both
+   1800x910 and the two schemes render at identical heights. The cropping hazard
+   above is therefore gone, but there is still nothing to gain from object-fit:
+   cover, so this stays as it is.
 
    The width/height attributes on each <source> reserve the correct box before
    the image lands, so this costs no layout shift. */
@@ -325,41 +358,30 @@
 
 @media (prefers-color-scheme: dark) {
     .home-browser {
-        background: #1a1a1a;
-        border-color: rgba(255, 255, 255, 0.1);
-        box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
-    }
-
-    .home-chrome {
-        border-bottom-color: rgba(255, 255, 255, 0.1);
-    }
-
-    .home-chrome i {
-        background: rgba(255, 255, 255, 0.18);
-    }
-
-    .home-addr {
-        color: #94a3b8;
-        background: #111827;
-        border-color: rgba(255, 255, 255, 0.1);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
     }
 }
 
-/* The hero stacks below 1216px, which is where Bulma widens its container to
-   1152px. Two columns any earlier means a 960px container split in two, which
-   rendered the screenshot around 365px wide: a portrait sliver of a landscape
-   chat window, next to a copy column nearly twice its height. Stacking through
-   that band gives a full-width screenshot instead. The screenshot sits under
-   the copy so the headline, both CTAs and the caveat are all reachable without
-   scrolling past a tall image. */
-@media screen and (max-width: 1215px) {
+/* Two columns need enough width that the screenshot still reads as a landscape
+   chat window rather than a portrait sliver. That used to mean stacking below
+   1216px, because Bulma froze the container at 960px through the whole
+   1024-1215px band. The container is fluid now (see .container below), so the
+   width available to the hero tracks the window and the stack point can follow
+   the content instead of the framework: at 1024px the container is ~992px and
+   the screenshot column ~460px, the same width it renders at on a 1280px
+   window today. Below that it stacks, and the screenshot sits under the copy so
+   the headline and both CTAs are reachable without scrolling past a tall
+   image. */
+@media screen and (max-width: 1023px) {
     .hero-grid {
         grid-template-columns: minmax(0, 1fr);
         gap: 2rem;
         align-items: start;
+        /* Collapses with .home-sections' 2.5rem, as the stacked gap was. */
+        margin-bottom: 2.5rem;
     }
 
-    .cta-note {
+    .cta-row {
         margin-bottom: 0;
     }
 }
@@ -381,45 +403,34 @@
 
 /* Global HTML and body styling */
 html {
-    background-color: #F8FAFC;
+    background-color: var(--fn-canvas);
 }
 
 body {
     font-family: var(--font-body);
-    color: #000000;
-    background-color: #F8FAFC;
+    color: var(--fn-text);
+    background-color: var(--fn-canvas);
 }
 
 /* Hyperlink color */
 a {
-    color: #0066CC;
+    color: var(--fn-accent);
 }
 
 a:hover {
-    color: #0052cc;
-}
-
-/* Container padding adjustments */
-.container {
-    padding: 0 16px;
-}
-
-/* Responsive padding for mobile */
-@media screen and (max-width: 768px) {
-    .container {
-        padding: 0 4px;
-    }
+    color: var(--fn-accent-hover);
 }
 
 /* Heading colors and typography */
 h1, h2, h3, h4, h5, h6 {
-    color: #000000;
+    color: var(--fn-text);
     font-family: var(--font-display);
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
+    line-height: var(--fn-leading-heading);
 }
 
 h1 {
-    font-weight: 700;
+    font-weight: 600;
 }
 
 h2, h3 {
@@ -449,16 +460,17 @@ p.page-end-spacer {
 /* Unified button styles - outline style for all link buttons */
 .buttons .button {
     background-color: transparent;
-    border: 2px solid var(--color-primary, #0066CC);
-    color: var(--color-primary, #0066CC);
+    border: 1px solid var(--fn-control-border);
+    border-radius: var(--fn-radius-md);
+    color: var(--fn-text);
     font-family: var(--font-display);
     font-weight: 500;
-    transition: all 0.2s ease;
+    transition: background-color var(--fn-duration-fast) var(--fn-ease);
 }
 
 .buttons .button:hover {
-    background-color: var(--color-primary, #0066CC);
-    color: #ffffff;
+    background-color: var(--fn-selected);
+    color: var(--fn-text);
 }
 
 .buttons .button .icon {
@@ -475,8 +487,8 @@ p.page-end-spacer {
 .button.is-medium-purple,
 .button.is-medium-orange {
     background-color: transparent;
-    border: 2px solid var(--color-primary, #0066CC);
-    color: var(--color-primary, #0066CC);
+    border: 1px solid var(--fn-control-border);
+    color: var(--fn-text);
 }
 
 .button.is-dark-blue:hover,
@@ -487,13 +499,13 @@ p.page-end-spacer {
 .button.is-medium-teal:hover,
 .button.is-medium-purple:hover,
 .button.is-medium-orange:hover {
-    background-color: var(--color-primary, #0066CC);
-    color: #ffffff;
+    background-color: var(--fn-selected);
+    color: var(--fn-text);
 }
 
 /* Navbar styling */
 .navbar {
-    background-color: #F8FAFC;
+    background-color: var(--fn-canvas);
 }
 
 /* Hidden checkbox for no-JS menu toggle */
@@ -506,36 +518,17 @@ p.page-end-spacer {
     cursor: pointer;
 }
 
-/* Pure CSS menu toggle - when checkbox is checked, show menu */
-@media screen and (max-width: 1023px) {
-    .navbar-toggle-checkbox:checked ~ .navbar-menu {
-        display: block;
-    }
-
-    .navbar-toggle-checkbox:checked ~ .navbar-brand .navbar-burger span:nth-child(1) {
-        transform: translateY(5px) rotate(45deg);
-    }
-
-    .navbar-toggle-checkbox:checked ~ .navbar-brand .navbar-burger span:nth-child(2) {
-        opacity: 0;
-    }
-
-    .navbar-toggle-checkbox:checked ~ .navbar-brand .navbar-burger span:nth-child(3) {
-        transform: translateY(-5px) rotate(-45deg);
-    }
-}
-
 /* Navbar brand with border */
 .navbar-brand-with-border {
-    border-bottom: 1px solid #dbdbdb; /* Adjust the color and thickness as needed */
+    border-bottom: 1px solid var(--fn-border); /* Adjust the color and thickness as needed */
     display: inline-block; /* Fit the content width */
 }
 
 /* Donate header button — restrained, persistent, institutional */
 .navbar-item.donate-nav-button {
     color: var(--color-primary) !important;
-    border: 1.5px solid var(--color-primary);
-    border-radius: 999px;
+    border: 1px solid var(--fn-control-border);
+    border-radius: var(--fn-radius-md);
     padding: 0.35rem 1.1rem;
     margin: 0 0.5rem;
     font-family: var(--font-display);
@@ -548,7 +541,7 @@ p.page-end-spacer {
 
 .navbar-item.donate-nav-button:hover {
     background-color: var(--color-primary) !important;
-    color: #ffffff !important;
+    color: var(--fn-on-accent) !important;
 }
 
 /* Two render points: navbar-end (desktop) and navbar-brand (mobile, next to
@@ -557,11 +550,13 @@ p.page-end-spacer {
     display: none;
 }
 
-@media screen and (max-width: 1023px) {
+@media screen and (max-width: 768px) {
     .navbar-end .navbar-item.donate-nav-button {
         display: none;
     }
 
+    /* margin-left: auto collects the free space here, so this button and the
+       burger that follows it sit together at the right. See base.css. */
     .navbar-item.donate-nav-button-mobile {
         display: inline-flex;
         align-items: center;
@@ -587,163 +582,94 @@ p.page-end-spacer {
 
 /* Burger menu color and animation */
 .navbar-burger span {
-    background-color: #0066CC;
+    background-color: var(--fn-accent);
     transition: transform 0.2s ease, opacity 0.2s ease;
 }
 
 /* Down arrow color in dropdown */
 .navbar-link:not(.is-arrowless)::after {
-    border-color: #0066CC;
+    border-color: var(--fn-accent);
 }
 
-/* X color when burger is active */
-.navbar-burger.is-active span {
-    background-color: #0066CC;
-}
 
 /* Dark mode styles */
 @media (prefers-color-scheme: dark) {
     html {
-        background-color: #121212;
+        background-color: var(--fn-canvas);
     }
 
     body {
-        background-color: #121212;
-        color: #e0e0e0;
+        background-color: var(--fn-canvas);
+        color: var(--fn-text);
     }
 
     h1, h2, h3, h4, h5, h6 {
-        color: #ffffff;
+        color: var(--fn-text);
     }
 
-    /* Dark mode hero gradient text */
+    /* Headline is solid ink in both schemes. A gradient-filled headline is a
+       stock landing-page tell and it costs contrast for nothing. */
     .home .content h1:first-child {
-        background: linear-gradient(135deg, #4da6ff 0%, #0066CC 50%, #00a6ff 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        background-clip: text;
+        color: var(--text-strong);
     }
 
     /* Dark mode news section */
     #latest-news-container li:hover {
-        background-color: rgba(0, 127, 255, 0.1);
+        background-color: color-mix(in srgb, var(--fn-accent) 10%, transparent);
     }
 
     #latest-news-container li strong {
-        color: #94a3b8;
-    }
-
-    /* Dark mode CTA button */
-    .cta-button {
-        background: linear-gradient(135deg, #0066CC 0%, #004C99 100%);
-        box-shadow: 0 4px 14px rgba(0, 127, 255, 0.3);
-    }
-
-    .cta-button:hover {
-        background: linear-gradient(135deg, #4da6ff 0%, #0066CC 100%);
-        box-shadow: 0 6px 20px rgba(0, 127, 255, 0.4);
+        color: var(--fn-muted);
     }
 
     a {
-        color: #4da6ff;
+        color: var(--fn-accent);
     }
 
     a:hover {
-        color: #80bfff;
+        color: var(--fn-accent-hover);
     }
 
     .box {
-        background-color: #1e1e1e;
-        color: #e0e0e0;
+        background-color: var(--surface);
+        color: var(--text);
     }
 
     .date {
-        color: #b0b0b0;
-    }
-
-    /* Dark mode button styles */
-    .buttons .button,
-    .button.is-dark-blue,
-    .button.is-dark-teal,
-    .button.is-dark-purple,
-    .button.is-dark-orange,
-    .button.is-medium-blue,
-    .button.is-medium-teal,
-    .button.is-medium-purple,
-    .button.is-medium-orange {
-        border-color: #4da6ff;
-        color: #4da6ff;
-    }
-
-    .buttons .button:hover,
-    .button.is-dark-blue:hover,
-    .button.is-dark-teal:hover,
-    .button.is-dark-purple:hover,
-    .button.is-dark-orange:hover,
-    .button.is-medium-blue:hover,
-    .button.is-medium-teal:hover,
-    .button.is-medium-purple:hover,
-    .button.is-medium-orange:hover {
-        background-color: #4da6ff;
-        color: #121212;
+        color: var(--fn-muted);
     }
 
     .navbar {
-        background-color: #121212;
+        background-color: var(--fn-canvas);
     }
 
     .navbar-item,
     .navbar-link {
-        color: #e0e0e0;
+        color: var(--fn-text);
     }
 
     .navbar-item:hover,
     .navbar-link:hover {
-        background-color: #2a2a2a !important;
-        color: #ffffff !important;
-    }
-
-    .logo-text {
-        background: radial-gradient(circle, #ffffff 0%, #707070 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        background-clip: text;
-        color: transparent;
-    }
-
-    .navbar-item:hover .logo-text {
-        background: radial-gradient(circle, #ffffff 0%, #909090 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        background-clip: text;
-        color: transparent;
+        background-color: var(--fn-selected) !important;
+        color: var(--fn-text) !important;
     }
 
     .navbar-burger span {
-        background-color: #e0e0e0;
+        background-color: var(--fn-text);
     }
 
-    .navbar-burger.is-active span {
-        background-color: #4da6ff;
+    /* Open state. Keyed off the checkbox rather than .is-active, which used to
+       be applied by a JS handler that has been removed. */
+    .navbar-toggle-checkbox:checked ~ .navbar-brand .navbar-burger span {
+        background-color: var(--fn-accent);
     }
 
     .navbar-link:not(.is-arrowless)::after {
-        border-color: #4da6ff;
-    }
-
-    .button.is-dark-blue,
-    .button.is-dark-teal,
-    .button.is-dark-purple,
-    .button.is-dark-orange,
-    .button.is-medium-blue,
-    .button.is-medium-teal,
-    .button.is-medium-purple,
-    .button.is-medium-orange {
-        color: #e0e0e0;
+        border-color: var(--fn-accent);
     }
 
     .navbar-brand-with-border {
-        border-bottom-color: #3a3a3a;
+        border-bottom-color: var(--fn-border);
     }
 
     /* Mobile image handling */
@@ -762,58 +688,43 @@ p.page-end-spacer {
         }
     }
 
-    /* Dark mode Donate header button */
-    .navbar-item.donate-nav-button {
-        color: #4da6ff !important;
-        border-color: #4da6ff;
-    }
-
+    /* The generic dark navbar-item:hover above is !important too, and would
+       otherwise win over the Donate button's own hover. */
     .navbar-item.donate-nav-button:hover {
-        background-color: #4da6ff !important;
-        color: #0a0a0a !important;
+        background-color: var(--color-primary) !important;
+        color: var(--fn-on-accent) !important;
     }
 }
-/* Custom button styles */
+/* Custom button styles. Was a green linear-gradient with a lift shadow; the
+   design language rules out gradients on controls, so it is now the plain
+   primary button. --gradient-start/--gradient-end are no longer read. */
 .bulma-button.custom-button {
-  --gradient-start: var(--gradient-start, #339966);
-  --gradient-end: var(--gradient-end, #66cc99);
-  background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
-  color: white;
-  font-weight: bold;
+  background: var(--color-primary);
+  color: var(--fn-on-accent);
+  font-weight: 600;
   border: none;
   padding: 10px 22px;
-  border-radius: 6px;
-  transition: all 0.3s ease;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+  border-radius: var(--fn-radius-md);
+  transition: background-color var(--fn-duration-fast) var(--fn-ease);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   text-decoration: none;
   position: relative;
-  min-height: 2.5em;
+  min-height: 44px;
   min-width: 120px;
 }
 
 .bulma-button.custom-button:hover {
-  background: linear-gradient(135deg, var(--gradient-end), var(--gradient-start));
-  box-shadow: 0 4px 6px rgba(0,0,0,0.3);
-}
-
-@media (prefers-color-scheme: dark) {
-  .bulma-button.custom-button {
-    box-shadow: 0 2px 4px rgba(255,255,255,0.1);
-  }
-  
-  .bulma-button.custom-button:hover {
-    box-shadow: 0 4px 6px rgba(255,255,255,0.2);
-  }
+  background: var(--color-primary-hover);
+  color: var(--fn-on-accent);
 }
 
 /* Ensure button text is visible */
 .bulma-button.custom-button span {
   position: relative;
   z-index: 1;
-  color: white;
+  color: var(--fn-on-accent);
 }
 
 /* Action + News two-column layout */
@@ -850,11 +761,11 @@ p.page-end-spacer {
   display: block;
   text-decoration: none;
   color: inherit;
-  border-radius: 12px;
+  border-radius: var(--fn-radius-lg);
   overflow: hidden;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  background: #ffffff;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  border: 1px solid var(--fn-border);
+  background: var(--fn-surface);
+  transition: border-color var(--fn-duration-normal) var(--fn-ease);
   max-width: 280px;
 }
 
@@ -866,8 +777,7 @@ p.page-end-spacer {
 
 .talk-card:hover,
 .talk-card:focus-visible {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  border-color: var(--fn-control-border);
 }
 
 .talk-card-thumb {
@@ -914,16 +824,31 @@ p.page-end-spacer {
 
 .talk-card-caption {
   font-size: 0.85rem;
-  color: #64748b;
+  color: var(--fn-muted);
+}
+
+/* Grid of every channel video (/about/video-talks/) */
+.talk-grid {
+  display: grid;
+  /* min() keeps a single column from overflowing a viewport under 240px. */
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 1.5rem;
+  margin: 1.5rem 0 2.5rem;
+}
+
+/* The homepage card is a fixed-width sidebar item; in the grid the column
+   sets the width. */
+.talk-grid .talk-card {
+  max-width: none;
 }
 
 @media (prefers-color-scheme: dark) {
   .talk-card {
-    background: #1a1a1a;
-    border-color: rgba(255, 255, 255, 0.1);
+    background: var(--surface);
+    border-color: var(--fn-border);
   }
   .talk-card-caption {
-    color: #94a3b8;
+    color: var(--fn-muted);
   }
 }
 
@@ -940,21 +865,22 @@ p.page-end-spacer {
 }
 
 .network-hero-link a {
-  font-size: 0.8rem;
-  color: #888;
-  text-decoration: none;
-  opacity: 0.6;
-  transition: opacity 0.2s;
+  font-size: 0.85rem;
+  color: var(--accent-text);
+  transition: color 0.2s, text-decoration-color 0.2s;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 2px;
 }
 
 .network-hero-link a:hover {
-  opacity: 1;
-  color: #007bff;
+  color: var(--color-primary-hover);
+  text-decoration-color: currentColor;
 }
 
 @media (prefers-color-scheme: dark) {
   .network-hero-link a:hover {
-    color: #7ecfef;
+    color: var(--fn-accent-hover);
   }
 }
 
@@ -974,8 +900,8 @@ picture.app-screenshot {
 
 picture.app-screenshot img {
   border-radius: 12px;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
-  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--fn-text) 8%, transparent);
+  border: 1px solid var(--fn-border);
   max-width: 100%;
   height: auto;
 }
@@ -1005,8 +931,8 @@ picture.app-screenshot img {
 
 @media (prefers-color-scheme: dark) {
   picture.app-screenshot img {
-    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+    border: 1px solid var(--fn-border);
   }
 }
 
@@ -1026,20 +952,20 @@ picture.app-screenshot img {
 
 .home-section {
   padding: 1.5rem;
-  background: #ffffff;
-  border-radius: 12px;
-  border: 1px solid rgba(0, 0, 0, 0.06);
+  background: var(--fn-surface);
+  border-radius: var(--fn-radius-lg);
+  border: 1px solid var(--fn-border);
 }
 
 .home-section h2 {
   margin-top: 0;
   font-size: 1.25rem;
-  color: var(--color-primary);
+  color: var(--text-strong);
 }
 
 .home-section p {
   margin-bottom: 0.75rem;
-  color: #4a5568;
+  color: var(--fn-muted);
   line-height: 1.6;
 }
 
@@ -1049,16 +975,12 @@ picture.app-screenshot img {
 
 @media (prefers-color-scheme: dark) {
   .home-section {
-    background: #1a1a1a;
-    border-color: rgba(255, 255, 255, 0.08);
-  }
-
-  .home-section h2 {
-    color: #4da6ff;
+    background: var(--surface);
+    border-color: var(--fn-border);
   }
 
   .home-section p {
-    color: #b0b0b0;
+    color: var(--fn-muted);
   }
 }
 
@@ -1066,12 +988,12 @@ picture.app-screenshot img {
 .secondary-links {
   text-align: center;
   padding: 1rem 0;
-  color: #64748b;
+  color: var(--fn-muted);
   font-size: 0.95rem;
 }
 
 .secondary-links a {
-  color: #64748b;
+  color: var(--fn-muted);
   text-decoration: none;
 }
 
@@ -1082,12 +1004,26 @@ picture.app-screenshot img {
 @media (prefers-color-scheme: dark) {
   .secondary-links,
   .secondary-links a {
-    color: #94a3b8;
+    color: var(--fn-muted);
   }
 
   .secondary-links a:hover {
-    color: #4da6ff;
+    color: var(--fn-accent);
   }
+}
+
+/* Bug-report route in the footer — the one support link present on every page,
+   so it has to read as a link rather than as a caption. Shares the quiet
+   underlined link treatment with .footer-institutional below. */
+.footer-report {
+  text-align: center;
+  margin: 2rem auto 0;
+  padding: 0 1rem;
+  font-size: 0.9rem;
+}
+
+.footer-report p {
+  margin: 0;
 }
 
 /* Institutional statement in footer — quiet, just establishes 501(c)(3) status */
@@ -1098,52 +1034,57 @@ picture.app-screenshot img {
   text-align: center;
   font-size: 0.85rem;
   line-height: 1.55;
-  color: #64748b;
+  color: var(--fn-muted);
 }
 
 .footer-institutional p {
   margin: 0;
 }
 
-.footer-institutional a {
-  color: #64748b;
+.footer-institutional a,
+.footer-report a {
+  color: var(--fn-muted);
   text-decoration: underline;
-  text-decoration-color: rgba(100, 116, 139, 0.4);
+  text-decoration-color: color-mix(in srgb, var(--fn-muted) 40%, transparent);
   text-underline-offset: 2px;
 }
 
-.footer-institutional a:hover {
+.footer-institutional a:hover,
+.footer-report a:hover {
   color: var(--color-primary);
   text-decoration-color: var(--color-primary);
 }
 
 @media (prefers-color-scheme: dark) {
   .footer-institutional,
-  .footer-institutional a {
-    color: #94a3b8;
+  .footer-institutional a,
+  .footer-report a {
+    color: var(--fn-muted);
   }
 
-  .footer-institutional a {
-    text-decoration-color: rgba(148, 163, 184, 0.4);
+  .footer-institutional a,
+  .footer-report a {
+    text-decoration-color: color-mix(in srgb, var(--fn-muted) 40%, transparent);
   }
 
-  .footer-institutional a:hover {
-    color: #4da6ff;
-    text-decoration-color: #4da6ff;
+  .footer-institutional a:hover,
+  .footer-report a:hover {
+    color: var(--fn-accent);
+    text-decoration-color: var(--fn-accent);
   }
 }
 
 /* Home page intro paragraph. Targets .hero-copy because the hero is wrapped in
    a grid, so no <p> is a direct child of .content any more. */
 .hero-copy > p:first-of-type {
-  font-size: 1.15rem;
-  line-height: 1.7;
-  color: #374151;
+  font-size: var(--fn-size-lg);
+  line-height: var(--fn-leading);
+  color: var(--fn-muted);
 }
 
 @media (prefers-color-scheme: dark) {
   .hero-copy > p:first-of-type {
-    color: #d1d5db;
+    color: var(--fn-muted);
   }
 }
 
@@ -1157,23 +1098,44 @@ picture.app-screenshot img {
 
 .funding-title {
   font-size: 2.5rem;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.03em;
   margin-bottom: 0.5rem;
-  color: #1a1a2e;
+  color: var(--fn-text);
 }
 
 .funding-hero {
   margin-bottom: 2.5rem;
   padding-bottom: 2rem;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  border-bottom: 1px solid var(--fn-border);
 }
 
 .funding-lead {
   font-size: 1.2rem;
   line-height: 1.75;
-  color: #4a5568;
+  color: var(--fn-muted);
   max-width: 640px;
+}
+
+/* Donate options, surfaced right under the hero lead so a visitor who already
+   decided to give (they clicked "Donate" in the nav) can act immediately,
+   without scrolling past "Why Freenet matters" / "About the project" /
+   "Major supporters" first. Two equally-weighted columns; wraps to a single
+   column on narrow viewports. The prose stays below unchanged, and the same
+   two options repeat at the bottom of the page for anyone who scrolls down
+   to read first — see .funding-donate-section. */
+.funding-hero-donate {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1.5rem 3rem;
+  margin-top: 2rem;
+}
+
+.funding-hero-donate-option {
+  flex: 1 1 240px;
+  max-width: 300px;
+  text-align: center;
 }
 
 .funding-section {
@@ -1185,12 +1147,12 @@ picture.app-screenshot img {
   font-weight: 600;
   letter-spacing: -0.01em;
   margin-bottom: 1rem;
-  color: #1a1a2e;
+  color: var(--fn-text);
 }
 
 .funding-section p {
   line-height: 1.75;
-  color: #374151;
+  color: var(--fn-muted);
 }
 
 .funding-enables ul {
@@ -1202,7 +1164,7 @@ picture.app-screenshot img {
 .funding-enables li {
   padding: 0.5rem 0 0.5rem 1.5rem;
   position: relative;
-  color: #374151;
+  color: var(--fn-muted);
   line-height: 1.6;
 }
 
@@ -1221,7 +1183,7 @@ picture.app-screenshot img {
 
 /* Major supporters — the key section for large donors */
 .funding-major-supporters {
-  background: #f0f4f8;
+  background: var(--fn-subtle);
   border-radius: 8px;
   padding: 2rem;
   margin-left: -2rem;
@@ -1242,8 +1204,14 @@ picture.app-screenshot img {
 .funding-donate-button {
   display: inline-block;
   padding: 0.75rem 2rem;
+  /* Explicit rather than inherited: this button now renders inside both a
+     bare <p> (bottom donate sections) and a raw-HTML div with no <p> wrapper
+     (hero CTA), which without this rule pick up different ambient
+     line-heights from their parents and render at different heights.
+     Pinning it here keeps every instance of the button pixel-identical. */
+  line-height: 1.5;
   background: var(--color-primary);
-  color: #ffffff !important;
+  color: var(--fn-on-accent) !important;
   text-decoration: none !important;
   border-radius: 6px;
   font-family: var(--font-display);
@@ -1255,81 +1223,99 @@ picture.app-screenshot img {
 
 .funding-donate-button:hover {
   background: var(--color-primary-hover);
-  color: #ffffff !important;
+  color: var(--fn-on-accent) !important;
 }
 
-/* Ghost keys — understated */
+/* Ghost Key call to action, used on /ghostkey/ at the top, after the
+   limitations section, and at the end.
+
+   Deliberately NOT reusing the homepage .cta-row: its margins are tuned to the
+   homepage hero, which sits badly in the middle of a prose page. Same visual
+   language, no positional assumptions.
+
+   The note under the button carries the price and the nonprofit status. Both
+   belong here rather than in the button label: the reader should know what the
+   click costs before making it, not after. */
+.gk-cta {
+  margin: 2.5rem 0;
+  text-align: center;
+}
+
+/* Doubled selector deliberately raises specificity to (0,2,0). .gk-cta-note
+   is a <p>, so a plain single-class selector here (0,1,0) loses outright to
+   `.funding-section p` (0,1,1) whenever a note is nested inside a
+   .funding-section container (donate page's bottom CTAs, hero CTA row) — the
+   note silently rendered a different color than on /ghostkey/. Do not drop
+   this back to plain `.gk-cta-note`; that reintroduces the bug regardless of
+   source order in the file (see PR #117 review). */
+.gk-cta-note.gk-cta-note {
+  margin: 0.75rem auto 0 auto;
+  max-width: 34rem;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--fn-muted);
+}
+
+/* The hero CTA sits directly under the opening definition, so it needs less
+   space above it than the in-body instances. */
+.gk-cta-hero {
+  margin-top: 1.75rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  .gk-cta-note.gk-cta-note {
+    color: var(--fn-muted);
+  }
+}
+
+/* Ghost Keys donate option — same visual weight as PayPal (funding-donate-button
+   + gk-cta-note), just separated from it with a divider so the two read as
+   distinct, equally-weighted choices rather than one continuous block. */
 .funding-ghost-keys {
   padding-top: 1.5rem;
-  border-top: 1px solid rgba(0, 0, 0, 0.08);
-}
-
-.funding-ghost-keys h2 {
-  font-size: 1.15rem;
-  color: #64748b;
-}
-
-.funding-ghost-keys p {
-  color: #64748b;
-  font-size: 0.95rem;
+  border-top: 1px solid var(--fn-border);
 }
 
 /* Dark mode — funding page */
 @media (prefers-color-scheme: dark) {
   .funding-title {
-    color: #f0f0f0;
+    color: var(--fn-text);
   }
 
   .funding-lead {
-    color: #b0b8c4;
+    color: var(--fn-muted);
   }
 
   .funding-hero {
-    border-bottom-color: rgba(255, 255, 255, 0.08);
+    border-bottom-color: var(--fn-border);
   }
 
   .funding-section h2 {
-    color: #e8e8e8;
+    color: var(--fn-text);
   }
 
   .funding-section p {
-    color: #b0b8c4;
+    color: var(--fn-muted);
   }
 
   .funding-enables li {
-    color: #b0b8c4;
+    color: var(--fn-muted);
   }
 
   .funding-enables li::before {
-    background: #4da6ff;
+    background: var(--fn-accent);
   }
 
   .funding-major-supporters {
-    background: #1a2030;
+    background: var(--fn-subtle);
   }
 
   .funding-contact a {
-    color: #4da6ff;
-  }
-
-  .funding-donate-button {
-    background: #0066CC;
-  }
-
-  .funding-donate-button:hover {
-    background: #4da6ff;
+    color: var(--fn-accent);
   }
 
   .funding-ghost-keys {
-    border-top-color: rgba(255, 255, 255, 0.08);
-  }
-
-  .funding-ghost-keys h2 {
-    color: #8896a8;
-  }
-
-  .funding-ghost-keys p {
-    color: #8896a8;
+    border-top-color: var(--fn-border);
   }
 }
 
@@ -1360,11 +1346,11 @@ picture.app-screenshot img {
 
 @media (prefers-color-scheme: dark) {
   .funding-learn-more {
-    color: #4da6ff;
+    color: var(--fn-accent);
   }
 
   .funding-learn-more:hover {
-    color: #80bfff;
+    color: var(--fn-accent-hover);
   }
 }
 
@@ -1372,12 +1358,12 @@ picture.app-screenshot img {
    Ghost Keys diagram shortcodes
    =================================================================== */
 .gk-diagram {
-  --gk-bg:          #ffffff;
-  --gk-fg:          #1a1a1a;
-  --gk-muted:       #6b7280;
-  --gk-accent:      var(--color-primary, #0066CC);
-  --gk-accent-soft: rgba(0, 102, 204, 0.10);
-  --gk-border:      #e5e7eb;
+  --gk-bg:          var(--fn-surface);
+  --gk-fg:          var(--fn-text);
+  --gk-muted:       var(--fn-muted);
+  --gk-accent:      var(--color-primary, var(--fn-accent));
+  --gk-accent-soft: color-mix(in srgb, var(--fn-accent) 10%, transparent);
+  --gk-border:      var(--fn-border);
   --gk-shadow:      0 1px 2px rgba(0,0,0,.06), 0 4px 14px rgba(0,0,0,.05);
 
   margin: 2rem auto;
@@ -1430,27 +1416,13 @@ picture.app-screenshot img {
 
 @media (prefers-color-scheme: dark) {
   .gk-diagram {
-    --gk-bg:          #1e1e1e;
-    --gk-fg:          #e7e9ee;
-    --gk-muted:       #9aa3b2;
-    --gk-accent:      #4da6ff;
-    --gk-accent-soft: rgba(77, 166, 255, 0.16);
-    --gk-border:      #2a2a2a;
+    --gk-bg:          var(--fn-surface);
+    --gk-fg:          var(--fn-text);
+    --gk-muted:       var(--fn-muted);
+    --gk-accent:      var(--fn-accent);
+    --gk-accent-soft: color-mix(in srgb, var(--fn-accent) 16%, transparent);
+    --gk-border:      var(--fn-border);
     --gk-shadow:      0 1px 2px rgba(0,0,0,.4), 0 6px 20px rgba(0,0,0,.4);
-  }
-}
-
-/* Neutralize Bulma's red/pink inline <code> default.
-   Bulma sets --bulma-code to the danger hue; override to something
-   that doesn't read as an error. */
-:root {
-  --bulma-code: #24292f;
-  --bulma-code-background: #f3f4f6;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bulma-code: #e7e9ee;
-    --bulma-code-background: #1e2430;
   }
 }
 
@@ -1496,3 +1468,47 @@ picture.app-screenshot img {
 .fnicon-spider{-webkit-mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20512%20512%27%3E%3Cpath%20d%3D%27M158.4%2032.6c4.8-12.4-1.4-26.3-13.8-31s-26.3%201.4-31%2013.8L81.1%20100c-7.9%2020.7-3%2044.1%2012.7%2059.7l57.4%2057.4L70.8%20190.3c-2.4-.8-4.3-2.7-5.1-5.1L46.8%20128.4C42.6%20115.8%2029%20109%2016.4%20113.2S-3%20131%201.2%20143.6l18.9%2056.8c5.6%2016.7%2018.7%2029.8%2035.4%2035.4L116.1%20256%2055.6%20276.2c-16.7%205.6-29.8%2018.7-35.4%2035.4L1.2%20368.4C-3%20381%203.8%20394.6%2016.4%20398.8s26.2-2.6%2030.4-15.2l18.9-56.8c.8-2.4%202.7-4.3%205.1-5.1l80.4-26.8L93.7%20352.3C78.1%20368%2073.1%20391.4%2081.1%20412l32.5%2084.6c4.8%2012.4%2018.6%2018.5%2031%2013.8s18.5-18.6%2013.8-31l-32.5-84.6c-1.1-3-.4-6.3%201.8-8.5L160%20353.9c1%2052.1%2043.6%2094.1%2096%2094.1s95-41.9%2096-94.1l32.3%2032.3c2.2%202.2%202.9%205.6%201.8%208.5l-32.5%2084.6c-4.8%2012.4%201.4%2026.3%2013.8%2031s26.3-1.4%2031-13.8L430.9%20412c7.9-20.7%203-44.1-12.7-59.7l-57.4-57.4%2080.4%2026.8c2.4%20.8%204.3%202.7%205.1%205.1l18.9%2056.8c4.2%2012.6%2017.8%2019.4%2030.4%2015.2s19.4-17.8%2015.2-30.4l-18.9-56.8c-5.6-16.7-18.7-29.8-35.4-35.4L395.9%20256l60.5-20.2c16.7-5.6%2029.8-18.7%2035.4-35.4l18.9-56.8c4.2-12.6-2.6-26.2-15.2-30.4s-26.2%202.6-30.4%2015.2l-18.9%2056.8c-.8%202.4-2.7%204.3-5.1%205.1l-80.4%2026.8%2057.4-57.4c15.6-15.6%2020.6-39%2012.7-59.7L398.4%2015.4C393.6%203%20379.8-3.2%20367.4%201.6s-18.5%2018.6-13.8%2031l32.5%2084.6c1.1%203%20.4%206.3-1.8%208.5L336%20174.1V160c0-31.8-18.6-59.3-45.5-72.2c-9.1-4.4-18.5%203.3-18.5%2013.4V112c0%208.8-7.2%2016-16%2016s-16-7.2-16-16V101.2c0-10.1-9.4-17.7-18.5-13.4C194.6%20100.7%20176%20128.2%20176%20160v14.1l-48.3-48.3c-2.2-2.2-2.9-5.6-1.8-8.5l32.5-84.6z%27%2F%3E%3C%2Fsvg%3E");mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20512%20512%27%3E%3Cpath%20d%3D%27M158.4%2032.6c4.8-12.4-1.4-26.3-13.8-31s-26.3%201.4-31%2013.8L81.1%20100c-7.9%2020.7-3%2044.1%2012.7%2059.7l57.4%2057.4L70.8%20190.3c-2.4-.8-4.3-2.7-5.1-5.1L46.8%20128.4C42.6%20115.8%2029%20109%2016.4%20113.2S-3%20131%201.2%20143.6l18.9%2056.8c5.6%2016.7%2018.7%2029.8%2035.4%2035.4L116.1%20256%2055.6%20276.2c-16.7%205.6-29.8%2018.7-35.4%2035.4L1.2%20368.4C-3%20381%203.8%20394.6%2016.4%20398.8s26.2-2.6%2030.4-15.2l18.9-56.8c.8-2.4%202.7-4.3%205.1-5.1l80.4-26.8L93.7%20352.3C78.1%20368%2073.1%20391.4%2081.1%20412l32.5%2084.6c4.8%2012.4%2018.6%2018.5%2031%2013.8s18.5-18.6%2013.8-31l-32.5-84.6c-1.1-3-.4-6.3%201.8-8.5L160%20353.9c1%2052.1%2043.6%2094.1%2096%2094.1s95-41.9%2096-94.1l32.3%2032.3c2.2%202.2%202.9%205.6%201.8%208.5l-32.5%2084.6c-4.8%2012.4%201.4%2026.3%2013.8%2031s26.3-1.4%2031-13.8L430.9%20412c7.9-20.7%203-44.1-12.7-59.7l-57.4-57.4%2080.4%2026.8c2.4%20.8%204.3%202.7%205.1%205.1l18.9%2056.8c4.2%2012.6%2017.8%2019.4%2030.4%2015.2s19.4-17.8%2015.2-30.4l-18.9-56.8c-5.6-16.7-18.7-29.8-35.4-35.4L395.9%20256l60.5-20.2c16.7-5.6%2029.8-18.7%2035.4-35.4l18.9-56.8c4.2-12.6-2.6-26.2-15.2-30.4s-26.2%202.6-30.4%2015.2l-18.9%2056.8c-.8%202.4-2.7%204.3-5.1%205.1l-80.4%2026.8%2057.4-57.4c15.6-15.6%2020.6-39%2012.7-59.7L398.4%2015.4C393.6%203%20379.8-3.2%20367.4%201.6s-18.5%2018.6-13.8%2031l32.5%2084.6c1.1%203%20.4%206.3-1.8%208.5L336%20174.1V160c0-31.8-18.6-59.3-45.5-72.2c-9.1-4.4-18.5%203.3-18.5%2013.4V112c0%208.8-7.2%2016-16%2016s-16-7.2-16-16V101.2c0-10.1-9.4-17.7-18.5-13.4C194.6%20100.7%20176%20128.2%20176%20160v14.1l-48.3-48.3c-2.2-2.2-2.9-5.6-1.8-8.5l32.5-84.6z%27%2F%3E%3C%2Fsvg%3E")}
 .fnicon-horse{-webkit-mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20576%20512%27%3E%3Cpath%20d%3D%27M448%20238.1V160h16l9.8%2019.6c12.5%2025.1%2042.2%2036.4%2068.3%2026c20.5-8.2%2033.9-28%2033.9-50.1V80c0-19.1-8.4-36.3-21.7-48H560c8.8%200%2016-7.2%2016-16s-7.2-16-16-16H480%20448C377.3%200%20320%2057.3%20320%20128H224%20203.2%20148.8c-30.7%200-57.6%2016.3-72.5%2040.8C33.2%20174.5%200%20211.4%200%20256v56c0%2013.3%2010.7%2024%2024%2024s24-10.7%2024-24V256c0-13.4%206.6-25.2%2016.7-32.5c1.6%2013%206.3%2025.4%2013.6%2036.4l28.2%2042.4c8.3%2012.4%206.4%2028.7-1.2%2041.6c-16.5%2028-20.6%2062.2-10%2093.9l17.5%2052.4c4.4%2013.1%2016.6%2021.9%2030.4%2021.9h33.7c21.8%200%2037.3-21.4%2030.4-42.1l-20.8-62.5c-2.1-6.4-.5-13.4%204.3-18.2l12.7-12.7c13.2-13.2%2020.6-31.1%2020.6-49.7c0-2.3-.1-4.6-.3-6.9l84%2024c4.1%201.2%208.2%202.1%2012.3%202.8V480c0%2017.7%2014.3%2032%2032%2032h32c17.7%200%2032-14.3%2032-32V315.7c19.2-19.2%2031.5-45.7%2032-75.7h0v-1.9zM496%2064a16%2016%200%201%201%200%2032%2016%2016%200%201%201%200-32z%27%2F%3E%3C%2Fsvg%3E");mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20576%20512%27%3E%3Cpath%20d%3D%27M448%20238.1V160h16l9.8%2019.6c12.5%2025.1%2042.2%2036.4%2068.3%2026c20.5-8.2%2033.9-28%2033.9-50.1V80c0-19.1-8.4-36.3-21.7-48H560c8.8%200%2016-7.2%2016-16s-7.2-16-16-16H480%20448C377.3%200%20320%2057.3%20320%20128H224%20203.2%20148.8c-30.7%200-57.6%2016.3-72.5%2040.8C33.2%20174.5%200%20211.4%200%20256v56c0%2013.3%2010.7%2024%2024%2024s24-10.7%2024-24V256c0-13.4%206.6-25.2%2016.7-32.5c1.6%2013%206.3%2025.4%2013.6%2036.4l28.2%2042.4c8.3%2012.4%206.4%2028.7-1.2%2041.6c-16.5%2028-20.6%2062.2-10%2093.9l17.5%2052.4c4.4%2013.1%2016.6%2021.9%2030.4%2021.9h33.7c21.8%200%2037.3-21.4%2030.4-42.1l-20.8-62.5c-2.1-6.4-.5-13.4%204.3-18.2l12.7-12.7c13.2-13.2%2020.6-31.1%2020.6-49.7c0-2.3-.1-4.6-.3-6.9l84%2024c4.1%201.2%208.2%202.1%2012.3%202.8V480c0%2017.7%2014.3%2032%2032%2032h32c17.7%200%2032-14.3%2032-32V315.7c19.2-19.2%2031.5-45.7%2032-75.7h0v-1.9zM496%2064a16%2016%200%201%201%200%2032%2016%2016%200%201%201%200-32z%27%2F%3E%3C%2Fsvg%3E")}
 .fnicon-hippo{-webkit-mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20640%20512%27%3E%3Cpath%20d%3D%27M407%2047c9.4-9.4%2024.6-9.4%2033.9%200l17.2%2017.2c1.9-.1%203.9-.2%205.8-.2h32c11.2%200%2021.9%202.3%2031.6%206.5L543%2055c9.4-9.4%2024.6-9.4%2033.9%200s9.4%2024.6%200%2033.9L564%20101.9c7.6%2012.2%2012%2026.7%2012%2042.1c0%2010.2%207.4%2018.8%2016.7%2023c27.9%2012.5%2047.3%2040.5%2047.3%2073c0%2026.2-12.6%2049.4-32%2064v32c0%208.8-7.2%2016-16%2016H560c-8.8%200-16-7.2-16-16V320H480v16c0%208.8-7.2%2016-16%2016H432c-8.8%200-16-7.2-16-16V318.4c-11.8-2.4-22.7-7.4-32-14.4c-1.5-1.1-2.9-2.3-4.3-3.5c-17-14.7-27.7-36.4-27.7-60.5c0-8.8-7.2-16-16-16s-16%207.2-16%2016c0%2044.7%2026.2%2083.2%2064%20101.2V352c0%2017.7%2014.3%2032%2032%2032h32v64c0%2017.7-14.3%2032-32%2032H352c-17.7%200-32-14.3-32-32V372c-19.8%207.7-41.4%2012-64%2012s-44.2-4.3-64-12v76c0%2017.7-14.3%2032-32%2032H96c-17.7%200-32-14.3-32-32V329.1L45.9%20369.7c-5.4%2012.1-19.6%2017.6-31.7%2012.2S-3.3%20362.4%202.1%20350.3L24%20300.9c5.3-11.9%208-24.7%208-37.7C32%20155.7%20117.2%2068%20223.8%2064.1l.2-.1h7.2H256h32c41.7%200%2083.4%2012.1%20117.2%2025.7c1.7-1.8%203.5-3.6%205.3-5.2L407%2081c-9.4-9.4-9.4-24.6%200-33.9zm73%20185a24%2024%200%201%200%20-48%200%2024%2024%200%201%200%2048%200zm88%2024a24%2024%200%201%200%200-48%2024%2024%200%201%200%200%2048zM480%20144a16%2016%200%201%200%20-32%200%2016%2016%200%201%200%2032%200zm48%2016a16%2016%200%201%200%200-32%2016%2016%200%201%200%200%2032z%27%2F%3E%3C%2Fsvg%3E");mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20640%20512%27%3E%3Cpath%20d%3D%27M407%2047c9.4-9.4%2024.6-9.4%2033.9%200l17.2%2017.2c1.9-.1%203.9-.2%205.8-.2h32c11.2%200%2021.9%202.3%2031.6%206.5L543%2055c9.4-9.4%2024.6-9.4%2033.9%200s9.4%2024.6%200%2033.9L564%20101.9c7.6%2012.2%2012%2026.7%2012%2042.1c0%2010.2%207.4%2018.8%2016.7%2023c27.9%2012.5%2047.3%2040.5%2047.3%2073c0%2026.2-12.6%2049.4-32%2064v32c0%208.8-7.2%2016-16%2016H560c-8.8%200-16-7.2-16-16V320H480v16c0%208.8-7.2%2016-16%2016H432c-8.8%200-16-7.2-16-16V318.4c-11.8-2.4-22.7-7.4-32-14.4c-1.5-1.1-2.9-2.3-4.3-3.5c-17-14.7-27.7-36.4-27.7-60.5c0-8.8-7.2-16-16-16s-16%207.2-16%2016c0%2044.7%2026.2%2083.2%2064%20101.2V352c0%2017.7%2014.3%2032%2032%2032h32v64c0%2017.7-14.3%2032-32%2032H352c-17.7%200-32-14.3-32-32V372c-19.8%207.7-41.4%2012-64%2012s-44.2-4.3-64-12v76c0%2017.7-14.3%2032-32%2032H96c-17.7%200-32-14.3-32-32V329.1L45.9%20369.7c-5.4%2012.1-19.6%2017.6-31.7%2012.2S-3.3%20362.4%202.1%20350.3L24%20300.9c5.3-11.9%208-24.7%208-37.7C32%20155.7%20117.2%2068%20223.8%2064.1l.2-.1h7.2H256h32c41.7%200%2083.4%2012.1%20117.2%2025.7c1.7-1.8%203.5-3.6%205.3-5.2L407%2081c-9.4-9.4-9.4-24.6%200-33.9zm73%20185a24%2024%200%201%200%20-48%200%2024%2024%200%201%200%2048%200zm88%2024a24%2024%200%201%200%200-48%2024%2024%200%201%200%200%2048zM480%20144a16%2016%200%201%200%20-32%200%2016%2016%200%201%200%2032%200zm48%2016a16%2016%200%201%200%200-32%2016%2016%200%201%200%200%2032z%27%2F%3E%3C%2Fsvg%3E")}
+
+/* ---- Closing horizon (design-language mood board art) --------------------
+   Full-bleed regardless of the .container it sits in; html already clips
+   horizontal overflow (base.css), so 100vw cannot scroll the page sideways.
+   The top edge fades into the page ground so the art's own sky colour never
+   shows as a hard band against --fn-canvas in either scheme. */
+.fn-horizon {
+    width: 100vw;
+    margin: 2.5rem 0 0 calc(50% - 50vw);
+    line-height: 0;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 45%);
+    mask-image: linear-gradient(to bottom, transparent, #000 45%);
+}
+
+.fn-horizon img {
+    display: block;
+    width: 100%;
+    height: clamp(72px, 10vw, 150px);
+    object-fit: cover;
+    object-position: center bottom;
+}
+
+/* ---- Links inside running text ------------------------------------------
+   The design-language accent sits close to body text in lightness (1.8:1 in
+   light mode, 1.6:1 in dark), so colour alone no longer marks a link the way
+   the old #0066CC did. WCAG 1.4.1 then needs a non-colour cue: links in
+   paragraphs and list items get a quiet underline. Buttons styled as links
+   are excluded. */
+#TableOfContents a {
+    text-decoration: none;
+}
+
+.content p a:not(.cta-button):not(.cta-secondary-btn):not(.button):not(.rv-btn):not(.funding-learn-more),
+.content li a:not(.cta-button):not(.cta-secondary-btn):not(.button):not(.rv-btn):not(.funding-learn-more) {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+    text-underline-offset: 0.2em;
+}
+
+.content p a:not(.cta-button):not(.cta-secondary-btn):not(.button):not(.rv-btn):not(.funding-learn-more):hover,
+.content li a:not(.cta-button):not(.cta-secondary-btn):not(.button):not(.rv-btn):not(.funding-learn-more):hover {
+    text-decoration-color: currentColor;
+}

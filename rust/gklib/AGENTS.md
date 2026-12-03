@@ -32,14 +32,6 @@ Deprecated `delegate_*` type aliases and the `delegate_certificate` module
 path are preserved through the 0.2 release line and slated for removal in a
 future release.
 
-## Key Modules
-- `armorable.rs`: Base64 serialization trait for cryptographic objects.
-- `notary_certificate.rs`: Notary key management and verification (was `delegate_certificate.rs`).
-- `delegate_certificate.rs`: Deprecated stub re-exporting the renamed types.
-- `ghost_key_certificate.rs`: Certificate creation and validation logic.
-- `util.rs`: Blind signature helpers and cryptographic utilities.
-- `errors.rs`: Error types used across the library.
-
 ## Building & Testing
 ```bash
 cd rust/gklib
@@ -55,15 +47,32 @@ cargo make integration-test
 ./test_cli_commands.sh          # CLI integration tests exercising certificates
 ```
 
+## Kept in agreement: rust/gkverify
+`rust/gkverify` (`ghostkey-verify`) re-implements this crate's certificate
+parsing and `verify` for Freenet contracts, byte for byte, including the CBOR
+encoding the master key signs. Any change here to the certificate types, their
+serde attributes, the armour, or `verify` must keep it in agreement: its
+differential tests run against this crate (`cd rust/gkverify && cargo test`),
+and CI runs them whenever `rust/gklib/**` changes.
+
+## Notary RSA keys: frozen serialized form
+`src/blind_rsa.rs` wraps `blind-rsa-signatures`' keys in `PublicKey` /
+`SecretKey` newtypes whose serde writes `rsa` 0.8's form, not the current
+`rsa`'s. The notary public key is inside the payload the master key signs, and
+gkapi's notary signing key files on disk are in this form, so do not switch
+these to upstream serde. Do not rename the types either: `Armorable` takes
+the PEM label from the type name, and signing key files are `SECRET_KEY_V1`.
+`tests/blind_rsa_015_compat.rs` (fixtures written by 0.2.0, plus live
+round trips against ghostkey_lib 0.2.0 from crates.io) must stay green.
+
 ## Browser Integration
 - `rust/gkwasm/` exposes Ghost Key functionality to the browser (wasm-bindgen).
 - WebAssembly output is copied to `hugo-site/static/wasm/`.
-- `hugo-site/content/ghostkey/create/index.html` demonstrates the end-to-end flow.
+- `hugo-site/content/ghostkey/create/` is the Hugo page that drives the end-to-end flow.
 
 ## Security Notes
 - Blind signatures ensure server never sees the real public key.
 - Certificates verify back to the master key (`FREENET_MASTER_VERIFYING_KEY_BASE64`).
-- Keep an eye on revocation, delegation chains, and threshold signatures when extending.
 
 ## Useful CLI Commands
 ```bash

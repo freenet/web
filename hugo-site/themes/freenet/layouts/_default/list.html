@@ -1,36 +1,45 @@
 {{ define "main" }}
-  <section class="section">
-    <div class="container">
-      <h1 class="title">{{ .Title }}</h1>
-      {{ if .IsSection }}
-        <div class="content">
-          {{ .Content }}
-        </div>
-        <div>
-          {{ range .Pages }}
-              <section class="child-entry">
-                <h2 class="title is-5">
-                  <a href="{{ .RelPermalink }}" style="color: #444444;">{{ .LinkTitle }}</a>
-                </h2>
-                {{ if eq .Section "news" }}
-                  <p class="date">{{ .Date.Format "2 January, 2006" }}</p>
-                {{ end }}
-                <div class="content">
-                  {{ .Summary }}
-                </div>
-              </section>
-          {{ end }}
-        </div>
-      {{ else }}
-        {{ if eq .Section "news" }}
-          {{ $dateMachine := .Date | time.Format "2006-01-02T15:04:05-07:00" }}
-          {{ $dateHuman := .Date | time.Format ":date_long" }}
-          <p class="date">{{ $dateHuman }}</p>
+  {{/* The wide shell exists for the child-page card grid. A section with no
+       child pages (try, uninstall, ...) is just an article, and in the wide
+       shell its capped paragraphs sit beside full-width code blocks and
+       alerts, which reads as hard-wrapped text. */}}
+  <div class="container{{ if and .IsSection .Pages }} is-section-page{{ else }} is-prose{{ end }}">
+    <h1 class="title">{{ .Title }}</h1>
+    {{ if .IsSection }}
+      <div class="content page-intro">
+        {{ .Content }}
+      </div>
+      {{ if .Pages }}
+      <div class="page-list{{ if not .Params.list_child_pages }} is-grid{{ end }}">
+        {{ range .Pages }}
+          <section class="child-entry">
+            <h2 class="title is-5">
+              <a href="{{ .RelPermalink }}">{{ .LinkTitle }}</a>
+            </h2>
+            {{ if eq .Section "news" }}
+              <p class="date">{{ .Date.Format "2 January, 2006" }}</p>
+            {{ end }}
+            <div class="content">
+              {{/* An auto-summary carries the child page's own hrefs, and a
+                   page-relative one ("#section", "introduction") resolves
+                   against THIS page instead, so it lands nowhere. Give such a
+                   page an explicit `summary:` in its front matter; scripts/
+                   check-links.py fails the build if one slips through. */}}
+              {{ .Summary }}
+            </div>
+          </section>
         {{ end }}
-        <div class="content">
-          {{ .Content }}
-        </div>
+      </div>
       {{ end }}
-    </div>
-  </section>
+    {{ else }}
+      {{ if eq .Section "news" }}
+        {{ $dateMachine := .Date | time.Format "2006-01-02T15:04:05-07:00" }}
+        {{ $dateHuman := .Date | time.Format ":date_long" }}
+        <p class="date">{{ $dateHuman }}</p>
+      {{ end }}
+      <div class="content">
+        {{ .Content }}
+      </div>
+    {{ end }}
+  </div>
 {{ end }}

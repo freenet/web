@@ -1,5 +1,6 @@
 ---
 title: "Ghost Keys"
+description: "A Ghost Key is an anonymous, verifiable identity backed by a donation to Freenet. Any Freenet app can verify it without learning who you are."
 date: 2024-07-10
 draft: false
 layout: "single"
@@ -9,6 +10,26 @@ A Ghost Key is an **anonymous, verifiable identity** backed by a donation to Fre
 You hold your Ghost Keys in the **Ghostkey Vault**, a Freenet delegate running inside
 your Freenet node, and any Freenet app can ask the vault to sign with one to prove you
 hold a scarce, donation-backed identity, without ever learning who you are.
+
+<div class="gk-cta gk-cta-hero">
+<a href="/ghostkey/create/" class="funding-donate-button">Get a Ghost Key</a>
+<p class="gk-cta-note">$1 minimum. Freenet Project Inc is a 501(c)(3) nonprofit.</p>
+<p class="gk-cta-note">Already have one? <a href="/open/#DLog47hEsrtuGT4N5XCeMBG45m4n1aWM89tBZXue2E1N/">Open your vault</a>.</p>
+</div>
+
+## The short version
+
+- **What you get.** An identity that any Freenet app can verify, and that no one can
+  trace back to your payment.
+- **What it costs.** $1 or more, once. There is no subscription and nothing renews.
+- **Why a donation.** Identities that are free to create are free to farm. Paying for
+  one makes spam and Sybil attacks expensive, and it funds Freenet's development.
+- **How the anonymity works.** Your browser blinds the key before the donation server
+  ever sees it, so the server signs a key it cannot read.
+  [Details below](#how-it-works-blind-signing).
+- **What it does not do.** It does not make everything you sign unlinkable. Two messages
+  signed with the same Ghost Key can be tied to the same holder.
+  [We are specific about this](#what-ghost-keys-dont-hide).
 
 You can also read the [introductory article](/about/news/introducing-ghost-keys/) or
 [watch the interview](/about/news/ghost-keys-ian-interview/).
@@ -97,17 +118,31 @@ The mitigation we are building toward is to **match key lifetime to the privacy 
 you actually want**. For apps where continuity is the feature, such as room membership
 or long-lived reputation, a single stable Ghost Key is the right choice, and that is
 what works today. For votes, ephemeral posts, and one-off signals, a fresh key per
-action is the right choice, and that is on our roadmap: a single donation will issue
-a *bundle* of blinded Ghost Keys so the economic model stays unchanged (you pay once
-for a supply, not per stamp) while apps get per-action unlinkability. The Ghostkey
-Vault already supports holding multiple keys; the missing piece is bundled issuance.
-Tracked in [freenet/ghostkeys#2](https://github.com/freenet/ghostkeys/issues/2).
+action would be the right choice, and a design exists for it: a single donation issuing
+a *bundle* of blinded Ghost Keys, so the economic model stays unchanged (you pay once
+for a supply, not per stamp) while apps get per-action unlinkability. The Ghostkey Vault
+already supports holding multiple keys.
 
-A stronger mitigation is on the roadmap as a longer-horizon design direction: proving
-that a valid Ghost Key signed a message *without revealing the key itself*, using a
-zero-knowledge proof over the certificate. It would require redesigning the signature
-format and the verifier, and is a substantial piece of work, but it is the direction
-we expect Ghost Keys to move in.
+That design is **parked rather than in progress**, and it is worth being straight about
+why. Ghost Keys are principally a replacement for CAPTCHAs on one-off actions, and they
+already do that job. Per-action unlinkability is an improvement on it, not a missing
+prerequisite — so it waits for an app that actually needs it. The reasoning and the
+measurements are recorded in
+[freenet/ghostkeys#2](https://github.com/freenet/ghostkeys/issues/2).
+
+A stronger mitigation would be to prove that a valid Ghost Key signed a message
+*without revealing the key itself*, using a zero-knowledge proof over the certificate.
+This has been prototyped far enough to measure: a proof is around 400 bytes and takes
+roughly 84 ms to verify inside a Freenet contract. The obstacle is not speed but
+structure — contract state is re-validated on every load, so verification has to happen
+once at admission rather than per read, and a contract cannot do that on its own. It is
+a real option rather than a plan, and it is parked alongside bundling for the same
+reason.
+
+<div class="gk-cta">
+<a href="/ghostkey/create/" class="funding-donate-button">Get a Ghost Key</a>
+<p class="gk-cta-note">$1 minimum. You now know both what it protects and what it doesn't.</p>
+</div>
 
 ## Using Ghost Keys from a Freenet app
 
@@ -118,11 +153,16 @@ signatures; the private key never leaves the sandbox.
 
 {{< ghostkeys-diagram-delegate >}}
 
-Under the hood, an app sends a `SignMessage` request with a scope (the app's identity,
-attested by the runtime) and a payload. The vault wraps the payload in a
-`ScopedPayload`, signs it with your Ed25519 key, and returns a `SignResult` containing
-the signature and your certificate. The first time a given app asks, you're prompted
-to *allow once*, *always allow*, or *deny*.
+Under the hood, an app sends a `SignWithDefault` request carrying a payload. The vault
+wraps it in a `ScopedPayload` alongside the app's identity (attested by the runtime),
+signs it with your Ed25519 key, and returns a `SignResult` containing the signature and
+your certificate. The first time a given app asks, you're prompted to pick a key, or to
+deny. An app that already knows which key it wants can name one with `SignMessage`
+instead.
+
+Apps can also ask `HasIdentity` — a question rather than a request, answered without
+prompting you — so they can decide whether to offer you a Ghost Key path at all before
+putting any dialog in front of you.
 
 Two properties matter here:
 
@@ -156,9 +196,30 @@ Ghost Keys are a primitive, not a product. A few of the things they unlock:
 ## Storage, backup, and the CLI
 
 If you're running a Freenet node, click **Import to Freenet** on the success page after
-donating; this installs your Ghost Key into the Ghostkey Vault on your node. We also
-recommend downloading the certificate and signing key as a backup, so you can move your
-identity to a new node later.
+donating; this installs your Ghost Key into the Ghostkey Vault on your node.
+
+**Back it up.** The vault marks a newly imported identity as un-backed-up and shows a
+reminder next to it with a one-click download, which clears only once you confirm you
+have the file. Treat that as the point of the exercise rather than a nag: on most setups
+the vault holds the only copy, some nodes reclaim idle storage, and a key you cannot
+produce is a donation you cannot prove. A backup also lets you move your identity to a
+new node later.
+
+### Opening your vault
+
+Your Ghost Keys live in the vault on your own Freenet peer:
+
+<div class="gk-cta">
+<a href="/open/#DLog47hEsrtuGT4N5XCeMBG45m4n1aWM89tBZXue2E1N/" class="funding-donate-button">Open your Ghost Key vault</a>
+<p class="gk-cta-note">Opens the vault on the Freenet peer running on this computer. No peer yet? <a href="/quickstart/">Install Freenet</a> first.</p>
+</div>
+
+The vault runs inside your peer, not on a website, so its address is on your own machine:
+[`http://127.0.0.1:7509/v1/contract/web/DLog47hEsrtuGT4N5XCeMBG45m4n1aWM89tBZXue2E1N/`](http://127.0.0.1:7509/v1/contract/web/DLog47hEsrtuGT4N5XCeMBG45m4n1aWM89tBZXue2E1N/).
+Bookmark it if you use Ghost Keys regularly.
+
+Keep your Ghost Keys on your own peer rather than on [try.freenet.org](/try/). That hosted peer is
+for trying Freenet out, and a key kept there lives on a machine we run instead of yours.
 
 For developers, everything is open source:
 
@@ -171,10 +232,34 @@ For developers, everything is open source:
 
 ## How much should I donate?
 
-The minimum is **$1**. Donate as much as you can; the amount is recorded in your
-certificate, so apps that want to grant additional privileges to larger donors can do
-so.
+The minimum is **$1** and the maximum is **$10,000**. Donate as much as you can; the
+amount is recorded in your certificate, so apps that want to grant additional privileges
+to larger donors can do so.
 
-<p style="text-align: center; margin: 2.5rem 0;">
-<a href="/ghostkey/create/" class="funding-donate-button">Donate to Get Your Ghost Key</a>
-</p>
+Card issuers commonly decline single charges in the thousands, so the two largest tiers
+may not go through on an ordinary consumer card. A decline costs you nothing — no charge
+is made and no key is issued — so it is safe to try one and fall back to a smaller
+amount.
+
+### Why the amounts are fixed
+
+You choose from $1, $5, $20, $50, $100, $500, $2,500, or $10,000 rather than typing your
+own figure, and that is a privacy decision rather than a limitation we haven't got around
+to lifting.
+
+The donation amount is written into your certificate, so anyone who verifies it can read
+it. Fixed tiers mean your certificate is indistinguishable from every other certificate
+issued at the same amount: the amount tells an observer which of eight groups you are in
+and nothing more. A free-form amount like $37.42 would be close to unique, and would
+give away much of what blind signing is there to protect.
+
+The same logic applies to the tiers themselves: the larger ones will have fewer holders,
+so a certificate at the top of the range says more about you than one at the bottom.
+Nobody outside the Freenet Project can turn that into a name — doing so needs the
+payment records, which never leave us and are never linked to a certificate — but if you
+want the largest possible crowd to hide in, the lower tiers are where it is.
+
+<div class="gk-cta">
+<a href="/ghostkey/create/" class="funding-donate-button">Get a Ghost Key</a>
+<p class="gk-cta-note">$1 minimum. Freenet Project Inc is a 501(c)(3) nonprofit.</p>
+</div>

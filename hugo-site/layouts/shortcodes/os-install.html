@@ -7,7 +7,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0;
-    border-bottom: 2px solid #e5e7eb;
+    border-bottom: 2px solid var(--fn-border);
     margin-bottom: 1.25rem;
 }
 
@@ -18,7 +18,7 @@
     cursor: pointer;
     font-size: 1rem;
     font-weight: 500;
-    color: #6b7280;
+    color: var(--fn-muted);
     border-bottom: 2px solid transparent;
     margin-bottom: -2px;
     transition: color 0.2s, border-color 0.2s;
@@ -28,12 +28,12 @@
 }
 
 .os-install-tabs .tab-btn:hover {
-    color: #0066CC;
+    color: var(--fn-accent);
 }
 
 .os-install-tabs .tab-btn.active {
-    color: #0066CC;
-    border-bottom-color: #0066CC;
+    color: var(--fn-accent);
+    border-bottom-color: var(--fn-accent);
 }
 
 .os-install-tabs .tab-btn .os-icon {
@@ -54,6 +54,14 @@
     margin-bottom: 0.75rem;
 }
 
+.os-install-tabs .tab-pane p.os-alt {
+    margin-top: 1.25rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid var(--fn-border);
+    font-size: 0.925rem;
+    color: var(--fn-muted);
+}
+
 .os-install-tabs .tab-pane pre {
     margin-bottom: 0.75rem;
 }
@@ -65,49 +73,47 @@
     padding: 0.875rem 1.5rem;
     font-size: 1.05rem;
     font-weight: 600;
-    color: #fff;
-    background: linear-gradient(135deg, #0066CC 0%, #004C99 100%);
-    border-radius: 8px;
+    color: var(--fn-on-accent);
+    background: var(--fn-accent);
+    border-radius: var(--fn-radius-md);
     text-decoration: none;
-    box-shadow: 0 4px 14px rgba(0, 102, 204, 0.25);
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    transition: background-color var(--fn-duration-fast) var(--fn-ease);
     margin-bottom: 1rem;
 }
 
 .os-install-tabs .download-btn:hover,
 .os-install-tabs .download-btn:focus {
-    color: #fff;
+    color: var(--fn-on-accent);
+    background: var(--fn-accent-hover);
     text-decoration: none;
-    box-shadow: 0 6px 20px rgba(0, 102, 204, 0.35);
-    transform: translateY(-1px);
 }
 
 .os-install-tabs .download-btn:focus-visible {
-    outline: 2px solid #fff;
+    outline: 2px solid var(--fn-focus);
     outline-offset: 2px;
-    box-shadow: 0 0 0 4px rgba(0, 102, 204, 0.5), 0 6px 20px rgba(0, 102, 204, 0.35);
+    box-shadow: 0 0 0 3px var(--fn-focus);
 }
 
 .os-install-tabs .install-note {
     margin-top: 0.75rem;
     padding: 0.75rem 1rem;
-    border-left: 3px solid #0066CC;
-    background: rgba(0, 102, 204, 0.06);
+    border-left: 3px solid var(--fn-accent);
+    background: color-mix(in srgb, var(--fn-accent) 6%, transparent);
     border-radius: 0 6px 6px 0;
     font-size: 0.95rem;
 }
 
 .os-install-tabs .install-note strong {
-    color: #004C99;
+    color: var(--fn-accent-hover);
 }
 
 .os-mobile-notice {
     display: none;
     margin: 1.5rem 0;
     padding: 1.25rem 1.4rem;
-    border: 1px solid #d1d5db;
-    border-left: 4px solid #0066CC;
-    background: rgba(0, 102, 204, 0.06);
+    border: 1px solid var(--fn-border);
+    border-left: 4px solid var(--fn-accent);
+    background: color-mix(in srgb, var(--fn-accent) 6%, transparent);
     border-radius: 8px;
     font-size: 1rem;
     line-height: 1.6;
@@ -118,7 +124,7 @@
 }
 
 .os-mobile-notice strong {
-    color: #004C99;
+    color: var(--fn-accent-hover);
 }
 
 .os-mobile-show {
@@ -127,13 +133,13 @@
     padding: 0;
     font: inherit;
     font-size: 0.92rem;
-    color: #0066CC;
+    color: var(--fn-accent);
     text-decoration: underline;
     cursor: pointer;
 }
 
 .os-mobile-show:hover {
-    color: #004C99;
+    color: var(--fn-accent-hover);
 }
 
 .os-install-tabs .download-btn svg {
@@ -144,61 +150,49 @@
 
 @media (prefers-color-scheme: dark) {
     .os-install-tabs .tab-buttons {
-        border-bottom-color: #374151;
+        border-bottom-color: var(--fn-border);
     }
 
     .os-install-tabs .tab-btn {
-        color: #9ca3af;
+        color: var(--fn-muted);
     }
 
     .os-install-tabs .tab-btn:hover,
     .os-install-tabs .tab-btn.active {
-        color: #4da6ff;
+        color: var(--fn-accent);
     }
 
     .os-install-tabs .tab-btn.active {
-        border-bottom-color: #4da6ff;
+        border-bottom-color: var(--fn-accent);
     }
 
     .os-install-tabs .install-note {
-        border-left-color: #4da6ff;
-        background: rgba(77, 166, 255, 0.08);
+        border-left-color: var(--fn-accent);
+        background: color-mix(in srgb, var(--fn-accent) 8%, transparent);
     }
 
     .os-install-tabs .install-note strong {
-        color: #4da6ff;
+        color: var(--fn-accent);
     }
 
     .os-mobile-notice {
-        border-color: #374151;
-        border-left-color: #4da6ff;
-        background: rgba(77, 166, 255, 0.08);
+        border-color: var(--fn-border);
+        border-left-color: var(--fn-accent);
+        background: color-mix(in srgb, var(--fn-accent) 8%, transparent);
     }
 
     .os-mobile-notice strong {
-        color: #4da6ff;
+        color: var(--fn-accent);
     }
 
     .os-mobile-show {
-        color: #4da6ff;
+        color: var(--fn-accent);
     }
 
     .os-mobile-show:hover {
-        color: #7cc0ff;
+        color: var(--fn-accent-hover);
     }
 
-    .os-install-tabs .download-btn {
-        box-shadow: 0 4px 14px rgba(77, 166, 255, 0.25);
-    }
-
-    .os-install-tabs .download-btn:hover,
-    .os-install-tabs .download-btn:focus {
-        box-shadow: 0 6px 20px rgba(77, 166, 255, 0.4);
-    }
-
-    .os-install-tabs .download-btn:focus-visible {
-        box-shadow: 0 0 0 4px rgba(77, 166, 255, 0.6), 0 6px 20px rgba(77, 166, 255, 0.4);
-    }
 }
 </style>
 
@@ -246,6 +240,9 @@
         <p>Run this command in your terminal:</p>
         <pre><code class="language-bash">curl -fsSL https://freenet.org/install.sh | sh</code></pre>
         <p>This downloads and installs Freenet, then starts it as a background service.</p>
+        <p class="os-alt">Running a server, a NAS or a Raspberry Pi? There's an official
+        container image that keeps itself updated:
+        <a href="/quickstart/docker/">run Freenet in Docker</a>.</p>
     </div>
 </div>
 

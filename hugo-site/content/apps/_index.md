@@ -1,5 +1,6 @@
 ---
 title: "Apps & Ecosystem"
+description: "Apps that run on Freenet rather than on a company's servers: River group chat and the rest of the ecosystem, all built on the same open protocol."
 date: 2026-05-23
 draft: false
 layout: "single"
@@ -56,8 +57,6 @@ Decentralized marketplace for peer-to-peer commerce. Anonymous,
 donation-backed identities paired with a blind-signature feedback mechanism
 provide accountability without a central operator. Early design.
 
-→ [github.com/freenet/harvest](https://github.com/freenet/harvest)
-
 ### Atlas {#atlas}
 
 Decentralized discovery layer: a framework for publishing signed metadata
@@ -90,7 +89,7 @@ Anonymous, Sybil-resistant identity certificates. Donate a small amount to
 mint a key; apps can verify the certificate without learning who you are. Used
 across Freenet apps as a spam- and abuse-resistance primitive.
 
-→ [Get a Ghost Key](/ghostkey/) · [github.com/freenet/ghostkeys](https://github.com/freenet/ghostkeys)
+→ [Get a Ghost Key](/ghostkey/) · [Open your vault](/open/#DLog47hEsrtuGT4N5XCeMBG45m4n1aWM89tBZXue2E1N/) · [github.com/freenet/ghostkeys](https://github.com/freenet/ghostkeys)
 
 ### freenet-scaffold {#freenet-scaffold}
 

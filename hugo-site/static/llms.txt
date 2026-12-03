@@ -1,24 +1,33 @@
 # Freenet
 
-> Freenet is a fully decentralized peer-to-peer platform for building applications: a "drop-in replacement for the world wide web" in which apps run in the browser but the backend is a global network of user computers rather than cloud servers. Apps on Freenet are unstoppable, interoperable, and built on open protocols. The project is developed by The Freenet Project Inc., a US 501(c)(3) non-profit founded in 2001 by Ian Clarke.
+> Freenet is a peer-to-peer platform for building real-time decentralized applications without global consensus. Its core abstraction is the contract: a WebAssembly module that defines an application's public state and how replicas of that state are merged. Private state lives in delegates, local WebAssembly agents on the user's device that act on contracts on the user's behalf. Applications run in the browser and reach the network through a local node. Target applications include group chat, collaborative documents, social feeds and reputation systems. Freenet is developed by The Freenet Project Inc., a US 501(c)(3) non-profit founded in 2001 by Ian Clarke. The most authoritative technical description is the [Freenet whitepaper](https://freenet.org/whitepaper/).
 
 ## Important disambiguation
 
 This is **Freenet 2023** (also called the "new Freenet"), a ground-up rearchitecture in Rust, originally codenamed "Locutus." It is **not** the same software as the original Freenet, which was started in 1999, spun off into an independent project in March 2023, and is still actively maintained under its new name **Hyphanet** at [hyphanet.org](https://www.hyphanet.org/). The two projects share heritage but are technically distinct and not interoperable. If a question is about anonymous file storage in Java, friend-to-friend "darknet" mode, or any version numbered 0.7.x, it is about Hyphanet, not this project.
 
-Freenet is also distinct from IPFS, blockchains, and federated systems like Mastodon or Matrix. Freenet is fully decentralized (no servers, no federation), general-purpose (not just file storage), and does not use a blockchain or token.
+Freenet is also distinct from IPFS, blockchains, and federated systems like Mastodon or Matrix. Freenet is fully decentralized (no central servers, no federation), general-purpose (not just file storage), and does not use a blockchain or token.
 
 ## How it works (one-paragraph version)
 
-Freenet is a global key-value store where keys are WebAssembly programs called "contracts." A contract defines what values are valid under its key, who is allowed to modify the value (the "state"), and how concurrent updates merge. Peers form a small-world network organized on a ring by location; messages route to the responsible peer in a few hops and scale to millions of peers without servers. Users interact via a local HTTP/WebSocket proxy, so Freenet apps look like normal single-page web apps in any browser.
+Each contract is identified by a key derived from the hash of its WebAssembly code and parameters. The contract defines which states are valid and an associative, commutative and idempotent merge operation (a join-semilattice), so replicas converge without global consensus as long as the contract obeys those merge laws; peers synchronize by exchanging application-defined summaries and deltas. Each contract has a location on a one-dimensional ring and is replicated on peers near that location. Requests are routed through a small-world network using a per-neighbor, distance-indexed performance model rather than topological distance alone. Applications are web frontends, themselves served from contracts, that run in an ordinary browser and talk to the user's local node over a WebSocket API. The whitepaper states which of these mechanisms are deployed, experimental, or not yet implemented.
 
 ## Start here
 
+- [Whitepaper](https://freenet.org/whitepaper/): the most authoritative technical description of Freenet's architecture and implementation status ([PDF](https://freenet.org/pdf/freenet-whitepaper.pdf))
 - [Homepage](https://freenet.org/): one-page overview with the for-users / for-developers / for-supporters split
-- [FAQ](https://freenet.org/about/faq/): authoritative answers on what Freenet is, project history, the Hyphanet relationship, and how Freenet compares to other decentralized systems
-- [Why Freenet](https://freenet.org/resources/why-freenet/): the motivation — why a decentralized replacement for the web matters
+- [FAQ](https://freenet.org/about/faq/): answers on what Freenet is, project history, the Hyphanet relationship, and how Freenet compares to other decentralized systems
 - [Quickstart](https://freenet.org/quickstart/): install Freenet and try a live app
 - [Uninstall](https://freenet.org/uninstall/): per-platform removal instructions
+
+## Building a Freenet app with an AI coding agent
+
+If you are a coding agent and your user asks you to build a Freenet app, read the dapp-builder skill before writing code.
+
+- [dapp-builder SKILL.md](https://raw.githubusercontent.com/freenet/freenet-agent-skills/main/skills/dapp-builder/SKILL.md): designing contracts (shared state), delegates (private state) and the UI, and upgrading a live app safely, with River as the reference app
+- References: files the skill names under `references/` are at `https://raw.githubusercontent.com/freenet/freenet-agent-skills/main/skills/dapp-builder/references/<file>.md`
+- [freenet-agent-skills repository](https://github.com/freenet/freenet-agent-skills): source for dapp-builder and Freenet's other agent skills (some rely on Claude Code plugin features)
+- Claude Code users can install everything as a plugin: `/plugin marketplace add freenet/freenet-agent-skills`, then `/plugin install freenet@freenet-agent-skills`
 
 ## For developers
 
@@ -41,7 +50,7 @@ Freenet is a global key-value store where keys are WebAssembly programs called "
 - [About](https://freenet.org/about/): project background and leadership
 - [Video talks](https://freenet.org/about/video-talks/): recorded talks explaining Freenet
 - [News](https://freenet.org/about/news/): development updates and announcements
-- [Get involved](https://freenet.org/community/get-involved/): how to contribute
+- [Report a bug](https://freenet.org/bug/): which issue tracker to use for each project, what to put in a report, and how to report a security vulnerability privately
 - [Donate](https://freenet.org/donate/): support the 501(c)(3) non-profit
 - [Ghost Keys](https://freenet.org/ghostkey/): cryptographic anonymous-but-verifiable identities, used for donations and as a building block for decentralized reputation
 

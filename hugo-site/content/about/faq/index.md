@@ -2,29 +2,16 @@
 title: "Frequently Asked Questions"
 date: 2024-06-24
 draft: false
+summary: >-
+  Common questions about Freenet: what it is, how it works, how it relates to the original Freenet,
+  and how to support the project.
 aliases:
   - /faq/
 ---
 
 {{< toc >}}
 
-- [What is Freenet?](#what-is-freenet)
-- [How does Freenet work?](#how-does-freenet-work)
-- [What is the project's history?](#what-is-the-projects-history)
-- [How do the previous and current versions of Freenet differ?](#how-do-the-previous-and-current-versions-of-freenet-differ)
-- [Does Freenet provide anonymity like Tor or I2P?](#does-freenet-provide-anonymity-like-tor-or-i2p)
-- [Will the new Freenet be backwards compatible with the old Freenet?](#will-the-new-freenet-be-backwards-compatible-with-the-old-freenet)
-- [Why was Freenet rearchitected and rebranded?](#why-was-freenet-rearchitected-and-rebranded)
-- [How does Freenet compare to other decentralized systems?](#how-does-freenet-compare-to-other-decentralized-systems)
-- [Does Freenet have decentralized domain names or DNS?](#does-freenet-have-decentralized-domain-names-or-dns)
-- [Who is behind Freenet?](#who-is-behind-freenet)
-- [How does Freenet handle harmful content?](#how-does-freenet-handle-harmful-content)
-- [What is the status of Freenet?](#what-is-the-status-of-freenet)
-- [Can I follow Freenet on social media?](#can-i-follow-freenet-on-social-media)
-- [How can I financially support Freenet development?](#how-can-i-financially-support-freenet-development)
-- [How do I uninstall Freenet?](#how-do-i-uninstall-freenet)
-- [Where does Freenet store data, and how do I limit what it uses?](#where-does-freenet-store-data)
-- [Why does the Freenet project use and mention AI tools?](#why-does-the-freenet-project-use-and-mention-ai-tools)
+# What is Freenet? {#what-is-freenet}
 
 Freenet is a fully decentralized, peer-to-peer network and a drop-in replacement for the world wide
 web. It operates as a global shared computer, providing a platform for sophisticated decentralized
@@ -47,8 +34,8 @@ scalability. Keys in this key-value store are
 - How can the value be efficiently synchronized between peers in the network
 
 These webassembly keys are also known as
-[contracts](https://freenet.org/build/manual/components/contracts/), and the values are also known as
-the contract's **state**.
+[contracts](https://freenet.org/build/manual/components/contracts/), and the values are also known
+as the contract's **state**.
 
 Like the web, most people will interact with Freenet through their web browser. Freenet provides a
 local [HTTP proxy](https://freenet.org/build/manual/components/ui/) that allows data such as a
@@ -183,8 +170,8 @@ values (or "state"). Specifically, they govern:
 2. **Modification Rules:** Under what circumstances can the value be modified? A contract might
    stipulate that any modification must be signed by a specific key.
 3. **Efficient Synchronization:** How to efficiently synchronize values between peers? Freenet
-   ensures eventual consistency by treating values as commutative monoids, allowing updates in any
-   order while still producing the same result.
+   ensures eventual consistency by treating values as idempotent commutative monoids, allowing
+   updates in any order, or applied more than once, while still producing the same result.
 
 This unique architectural approach makes Freenet a powerful, general-purpose platform for building
 decentralized systems that are scalable and interoperable by default.
@@ -214,8 +201,8 @@ network.
   personal rather than global, there's no central registry to control and no race to squat every
   good name.
 
-- **Discovery:** "Find the thing I want" is really a search problem, not a naming one, and search and
-  recommendation handle it better than a global namespace can. That's what we're designing in
+- **Discovery:** "Find the thing I want" is really a search problem, not a naming one, and search
+  and recommendation handle it better than a global namespace can. That's what we're designing in
   [Atlas](https://github.com/freenet/atlas), a decentralized discovery layer that's still at the
   design stage.
 
@@ -250,6 +237,32 @@ the foundation for a decentralized reputation system that respects privacy.
 No filtering approach is perfect, especially in centralized systems, but we think a decentralized
 method can work as well or better.
 
+# Is it legal to run a Freenet peer? {#is-it-legal-to-run-a-freenet-peer}
+
+Running a Freenet peer is like running any other network infrastructure that automatically handles
+other people's traffic, a role many legal systems have long distinguished from intentionally
+publishing material. Running a peer does not mean you endorse or intentionally publish every piece
+of information it may automatically route or cache.
+
+One example comes from U.S. law, used here for illustration rather than as a universal rule:
+[17 U.S.C. §512](https://www.law.cornell.edu/uscode/text/17/512), part of the DMCA. It expressly
+addresses "transitory digital network communications" (automatic transmission, routing, and
+intermediate or transient storage) and "system caching" (certain automatic temporary storage of
+third-party material). The [U.S. Copyright Office](https://www.copyright.gov/512/) likewise
+describes §512 as covering service providers acting as conduits and providers that cache material
+automatically. This is useful evidence that operating infrastructure which automatically handles
+third-party information is a legally recognized role, separate from publishing that information.
+
+That said, §512 covers only copyright, and its protections come with conditions, so it is best read
+as a useful precedent rather than a blanket guarantee against legal risk. Legal treatment of network
+and P2P software also varies by country, and not every jurisdiction draws the same line between
+automatic and knowing conduct, so operators should weigh their own local laws too. Where that
+distinction does apply, automatically routing or caching traffic is not the same as knowingly
+facilitating unlawful activity. It's a different story for anyone hoping to use the network to hide
+unlawful activity: the Freenet Platform wasn't designed to provide anonymity (see
+[Does Freenet provide anonymity like Tor or I2P?](#does-freenet-provide-anonymity-like-tor-or-i2p))
+and should not be relied on for that kind of cover.
+
 # Can I follow Freenet on social media? {#can-i-follow-freenet-on-social-media}
 
 Yes, you can follow [\@FreenetOrg](https://twitter.com/freenetorg) on Twitter/X or discuss
@@ -270,6 +283,60 @@ If you are in a position to make a larger contribution or grant please
 {{< email-protect "gro.teneerf@nai" "email Ian" >}} or reach out to him on
 [𝕏](https://x.com/sanity).
 
+# Can I install Freenet on a drive other than C: on Windows? {#can-i-install-freenet-on-a-drive-other-than-c-on-windows}
+
+Yes. The program and its data are stored separately, and the data is the part that grows.
+
+**To store the data on another drive**, copy the data folder there and leave a directory junction
+(a kind of shortcut that programs follow automatically) at the old location. This example uses
+`D:\Freenet\data`; use any folder on another internal drive.
+
+1. Open Windows PowerShell and stop Freenet. If it says Freenet may not be running, that is fine.
+   Also close any window where you started Freenet yourself (for example with `freenet network`).
+   ```powershell
+   freenet service stop
+   ```
+2. Create an empty folder `D:\Freenet`. Paste `%LOCALAPPDATA%\The Freenet Project Inc\Freenet`
+   into the File Explorer address bar, and copy the `data` folder into `D:\Freenet`, so that you
+   have `D:\Freenet\data`. If Explorer reports any error or asks to skip a file, delete
+   `D:\Freenet\data` and start again from step 1.
+3. Right-click each of the two `data` folders and choose Properties. Check that the number of
+   files and the size match. If they don't, delete `D:\Freenet\data` and copy again.
+4. Rename the original `data` folder (the one on C:) to `data.old`. If Windows refuses, a file is
+   still in use: close any Explorer window inside `data`, repeat step 1, and try again. Do not
+   continue until the rename works.
+5. In PowerShell, create the junction:
+   ```powershell
+   New-Item -ItemType Junction -Path "$env:LOCALAPPDATA\The Freenet Project Inc\Freenet\data" -Target "D:\Freenet\data"
+   ```
+   Open the new `data` folder on C: in File Explorer. It should show the same contents as
+   `data.old` (such as `contracts` and `db`). If the command showed an error or the folder looks
+   empty, delete the new `data` folder (this removes only the junction), rename `data.old` back to
+   `data`, and start Freenet as in step 6. Your data is unchanged.
+6. Start Freenet again:
+   ```powershell
+   freenet service start
+   ```
+
+Once Freenet is running normally, delete `data.old` to free the space on C:. Until then it is your
+backup.
+
+The other drive must be an internal NTFS drive that is always connected, not a network or USB
+drive. Your configuration and logs stay on C:; they are small. If you later uninstall Freenet,
+delete the folder on the other drive yourself. Editing `data_dir` in `config.toml` does not work at
+the moment, because Freenet ignores that setting and rewrites it ([#6134](https://github.com/freenet/freenet-core/issues/6134)).
+
+**To put the program itself on another drive**, use the PowerShell installer and set
+`FREENET_INSTALL_DIR` first:
+
+```powershell
+$env:FREENET_INSTALL_DIR = "D:\Freenet\bin"
+irm https://freenet.org/install.ps1 | iex
+```
+
+The downloadable `freenet.exe` always installs the program to `%LOCALAPPDATA%\Freenet\bin`. The
+program is small, so moving it saves little space.
+
 # How do I uninstall Freenet? {#how-do-i-uninstall-freenet}
 
 Run:
@@ -278,31 +345,49 @@ Run:
 freenet uninstall
 ```
 
-This stops the service, removes the `freenet` and `fdev` binaries, and (with confirmation) deletes your data, config, cache, and logs. Pass `--purge` to skip the confirmation, or `--keep-data` to preserve all of them.
+This stops the service, removes the `freenet` and `fdev` binaries, and (with confirmation) deletes
+your data, config, cache, and logs. Pass `--purge` to skip the confirmation, or `--keep-data` to
+preserve all of them.
 
-**Do not run `sudo freenet uninstall`** if you installed with the `curl | sh` one-liner. The installer puts the binary in `~/.local/bin`, which is not on `sudo`'s default PATH, so the command fails with `command not found` and your install is left untouched. Only use `sudo` if you originally installed with `--system`.
+**Do not run `sudo freenet uninstall`** if you installed with the `curl | sh` one-liner. The
+installer puts the binary in `~/.local/bin`, which is not on `sudo`'s default PATH, so the command
+fails with `command not found` and your install is left untouched. Only use `sudo` if you originally
+installed with `--system`.
 
-If the `freenet` binary isn't on your PATH, invoke it by full path: `~/.local/bin/freenet uninstall`.
+If the `freenet` binary isn't on your PATH, invoke it by full path:
+`~/.local/bin/freenet uninstall`.
 
-If you installed with `cargo install freenet`, the binary is in `~/.cargo/bin/freenet`; run `cargo uninstall freenet` and then clean up the data directories below.
+If you installed with `cargo install freenet`, the binary is in `~/.cargo/bin/freenet`; run
+`cargo uninstall freenet` and then clean up the data directories below.
 
-On Windows, `freenet uninstall` has a known gap and may leave the config folder behind; after running it, also manually remove `%LOCALAPPDATA%\Freenet\bin`, `%LOCALAPPDATA%\The Freenet Project Inc\Freenet`, and `%APPDATA%\The Freenet Project Inc\Freenet`.
+On Windows, `freenet uninstall` has a known gap and may leave the config folder behind; after
+running it, also manually remove `%LOCALAPPDATA%\Freenet\bin`,
+`%LOCALAPPDATA%\The Freenet Project Inc\Freenet`, and `%APPDATA%\The Freenet Project Inc\Freenet`.
 
-The [Uninstall guide](/uninstall/) has the full per-platform manual-fallback snippets (Linux systemd, macOS launchd, Windows PowerShell) for when the binary is missing or broken.
+The [Uninstall guide](/uninstall/) has the full per-platform manual-fallback snippets (Linux
+systemd, macOS launchd, Windows PowerShell) for when the binary is missing or broken.
 
 # Where does Freenet store data, and how do I limit what it uses? {#where-does-freenet-store-data}
 
-On macOS everything lives in `~/Library/Application Support/The-Freenet-Project-Inc.Freenet`, with logs in `~/Library/Logs/freenet`. On Linux it's `~/.local/share/freenet` for data and `~/.config/freenet` for configuration. On Windows it's under `%LOCALAPPDATA%\The Freenet Project Inc\Freenet`.
+On macOS data and configuration live in
+`~/Library/Application Support/The-Freenet-Project-Inc.Freenet`, with logs in
+`~/Library/Logs/freenet`. On Linux it's `~/.local/share/freenet` for data and `~/.config/freenet`
+for configuration. On Windows it's under `%LOCALAPPDATA%\The Freenet Project Inc\Freenet`.
 
-How much disk, memory, and bandwidth the peer uses is set in `config.toml` in the configuration directory. Edit it and restart the peer. The [data locations and resource limits](/configuration/) page lists the settings, their defaults, and an example configuration for a peer that should stay out of your way.
+You can limit upload speed from your peer's dashboard. Disk, memory and connection limits are set in
+`config.toml`. The [data locations and resource limits](/configuration/) page lists the settings,
+their defaults, and an example for a peer that should stay out of your way.
 
 # Why does the Freenet project use and mention AI tools? {#why-does-the-freenet-project-use-and-mention-ai-tools}
 
 Freenet does not require AI, depend on AI, or embed AI into the platform. Users and contributors can
 use, build on, or participate in Freenet without interacting with AI in any form.
 
-In practice, some of the Freenet codebase is written with extensive assistance from AI tools and then
-reviewed, tested, and refined by humans. We rely on extensive testing to validate all code,
-including unit tests, integration tests, and simulations of small networks of Freenet peers. We use
-these tools because they dramatically increase developer productivity, allowing a small team to build
-and iterate far more quickly than would otherwise be possible.
+AI coding tools are, however, used extensively in Freenet's development. They allow a small team to
+implement, review, and iterate much more quickly than would otherwise be possible.
+
+We evaluate code by the safeguards around it, not by whether it was first written by a person or an
+AI tool. Changes go through multiple independent reviews by different AI models, along with unit
+tests, integration tests, and simulations of complete networks of Freenet peers before they are
+merged. Freenet is still alpha software and has bugs; these layers are intended to catch defects and
+regressions early and help us find and fix remaining problems quickly.
