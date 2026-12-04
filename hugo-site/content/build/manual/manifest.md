@@ -62,7 +62,7 @@ An optional section, only specified in case of `webapp` contracts.
 > packaging the container contract. Alternatively, and what the modern **TypeScript + Vite**
 > examples do, you build the UI yourself with your own tooling and publish the finished archive
 > directly with `fdev publish --webapp-archive`. See [User Interface](/build/manual/components/ui/)
-> and [Publish a Website](/build/manual/publish-a-website/).
+> and [Publish a Static Website](/build/manual/publish-a-website/).
 
 ### The `lang` field
 

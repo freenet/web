@@ -1,5 +1,6 @@
 ---
-title: "Publish a Website"
+title: "Publish a Static Website"
+linkTitle: "Publish a Static Website"
 date: 2026-04-11
 draft: false
 weight: 0
@@ -13,6 +14,40 @@ only be updated by you.
 
 No programming is required. If you have a folder of static files with an `index.html`, you can
 publish it to Freenet in three commands.
+
+---
+
+## Static Site or Full App?
+
+This page covers **static websites**: content that you publish and update, and that visitors read.
+A blog, documentation, a portfolio or a project homepage all fit. Anything generated with Hugo,
+Jekyll, Eleventy or similar works.
+
+If your site needs to **store data that visitors create or change** -- comments, chat, user
+accounts, shared documents, votes, anything that updates while people use it -- a static site is
+not enough. That is a Freenet app: a web UI backed by a contract that holds the shared state on the
+network, and optionally a delegate that keeps private data on each user's device.
+[River](/river/), a group chat, is built this way.
+
+To build an app:
+
+- **Use an AI coding agent.** The
+  [freenet-agent-skills](https://github.com/freenet/freenet-agent-skills) plugin teaches Claude
+  Code (and other agents) how to design contracts, delegates and the UI, run a local node, and
+  upgrade a live app without losing users' data. In Claude Code:
+
+  ```bash
+  /plugin marketplace add freenet/freenet-agent-skills
+  /plugin install freenet@freenet-agent-skills
+  ```
+
+  Then describe the app you want to build. See
+  [AI-Assisted Development](/build/#ai-assisted-development) for agents other than Claude Code.
+- **Read the [tutorial](/build/manual/tutorial/)** to understand how the pieces fit together, and
+  the [example apps](/build/manual/example-app/) for working code to start from.
+
+An app's UI is itself a static bundle published to a contract, so much of this page (keeping the
+bundle small, base URLs, what the sandbox blocks) still applies to it.
 
 ---
 
@@ -175,8 +210,8 @@ Sites are served through a Freenet gateway inside a sandboxed iframe. Here's wha
 
 **Won't work:**
 - **Traditional server-side logic** -- the website contract serves static files only. For dynamic
-  behavior (user accounts, real-time updates, data storage), build a
-  [full dApp with contracts and delegates](/build/manual/tutorial/) instead.
+  behavior (user accounts, real-time updates, data storage), build a Freenet app with contracts and
+  delegates instead; see [Static Site or Full App?](#static-site-or-full-app) above.
 - **External CDN resources** -- Google Fonts, external images, and CDN-hosted libraries are blocked
   by the iframe's Content Security Policy. Bundle all fonts and assets locally.
 - **External API calls** -- `fetch()` to GitHub, Stripe, analytics services, etc. are blocked by

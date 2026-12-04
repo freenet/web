@@ -17,8 +17,8 @@ one that says which web app to show.
 ## Before You Start
 
 You need a published web container and its contract key. If you have not published one yet, follow
-[Publish a Website](/build/manual/publish-a-website/). `fdev website list` shows the contract key
-for each of your sites.
+[Publish a Static Website](/build/manual/publish-a-website/). `fdev website list` shows the
+contract key for each of your sites.
 
 In the examples below, `web.freenet.org` is the hostname of the public Freenet web proxy, and
 `<key>` stands for your contract key. The proxy's older name, `try.freenet.org`, also works as a
