@@ -92,8 +92,6 @@ delegate keeps private data on the user's device, and a web UI ties them togethe
 - [Upgrading Contracts and Delegates](upgrading-contracts): Ship a new version without stranding
   users' state and secrets under the old key.
 - [Manifest Format](manifest): Details about the `freenet.toml` configuration format.
-- [Remote Access to a Node](remote-access): Safely reach your local node's API from another device
-  (SSH tunnel, Tailscale).
 
 ---
 
@@ -105,6 +103,8 @@ These apply to static websites and apps alike:
   HTTPS.
 - [Share Links](share-links): Turn your app's local link into a `freenet.org/open` link that works
   whether or not the visitor has Freenet installed.
+- [Remote Access to a Node](remote-access): Safely reach your local node's API from another device
+  (SSH tunnel, Tailscale).
 
 ---
 
