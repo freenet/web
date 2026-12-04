@@ -63,4 +63,4 @@ full set of options.
 ## Publishing a website
 
 To wrap a static site or a built UI in a signed web container and serve it over Freenet, see
-[Publish a Website](/build/manual/publish-a-website/).
+[Publish a Static Website](/build/manual/publish-a-website/).

@@ -15,6 +15,14 @@ from a Freenet node.
 **Reference Implementation**: [River](https://github.com/freenet/river) - a decentralized chat
 application that demonstrates all the patterns in this tutorial.
 
+**Using an AI coding agent?** Install the
+[freenet-agent-skills](https://github.com/freenet/freenet-agent-skills) plugin first (see
+[AI-Assisted Development](/build/#ai-assisted-development)); its `dapp-builder` skill walks your
+agent through the same contract, delegate and UI design this tutorial covers.
+
+**Only publishing static content?** You don't need any of this; see
+[Publish a Static Website](/build/manual/publish-a-website/).
+
 {{< app-screenshot light="images/river-screenshot-light.png" dark="images/river-screenshot-dark.png" alt="River - a decentralized chat app built on Freenet" >}}
 
 ---
@@ -518,7 +526,7 @@ The command returns a contract key (hash of the WASM) that users need to access 
 ### Web Container
 
 To serve your UI over Freenet, use `fdev website publish` to wrap it in a signed web container
-contract. See [Publish a Website](/build/manual/publish-a-website/) for the full workflow, or
+contract. See [Publish a Static Website](/build/manual/publish-a-website/) for the full workflow, or
 use `--contract-wasm` if you need a custom container contract.
 
 ---

@@ -11,13 +11,27 @@ aliases:
 ## Getting Started
 
 Build decentralized applications using familiar tools (Rust, TypeScript) and deploy them to a global
-peer-to-peer network with no servers to maintain.
+peer-to-peer network with no servers to maintain. Which path you take depends on what you are
+building:
 
+**A static website** (a blog, documentation, a project page): no programming needed. Publish a
+folder of HTML, CSS and JavaScript, or the output of a generator like Hugo, with `fdev`.
+
+- [Publish a Static Website](/build/manual/publish-a-website/) - Put a static site on Freenet in three commands
+- [Use Your Own Domain](/build/manual/custom-domains/) - Serve it at your own domain with HTTPS
+
+**An app** (anything where visitors create or change data: chat, comments, accounts, shared
+documents): you write a contract for the shared state, optionally a delegate for private data, and
+a web UI.
+
+- [AI-Assisted Development](#ai-assisted-development) - The fastest way to start: let a coding agent build it with Freenet's skills
 - [Tutorial](/build/manual/tutorial/) - Build your first Freenet app
-- [Manual](/build/manual/) - Architecture, components, and reference
+- [Example Apps](/build/manual/example-app/) - Working apps to learn from and copy
 - [TypeScript SDK](/build/manual/typescript-sdk/) - Connect a browser or Node.js UI to a node with `@freenetorg/freenet-stdlib`
 
-## AI-Assisted Development
+The [Manual](/build/manual/) covers architecture, components and reference material for both.
+
+## AI-Assisted Development {#ai-assisted-development}
 
 Install the [dapp-builder](https://github.com/freenet/freenet-agent-skills/tree/main/skills/dapp-builder) skill for Claude Code:
 

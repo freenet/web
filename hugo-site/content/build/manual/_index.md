@@ -21,12 +21,14 @@ usage. Use the table of contents below to navigate through the manual.
 1. [Introduction](introduction)
 2. [Components](#components)
 3. [Architecture](#architecture)
-4. [Developer Guide](#developer-guide)
-5. [Client SDKs](#client-sdks)
-6. [Examples](#examples)
-7. [Community and Support](#community-and-support)
-8. [Reference](#reference)
-9. [Further reading](#further-reading)
+4. [Publishing a Static Website](#static-websites)
+5. [Building an App](#developer-guide)
+6. [Publishing and Sharing](#publishing-and-sharing)
+7. [Client SDKs](#client-sdks)
+8. [Examples](#examples)
+9. [Community and Support](#community-and-support)
+10. [Reference](#reference)
+11. [Further reading](#further-reading)
 
 ---
 
@@ -59,17 +61,29 @@ Understand Freenet's architecture and how it works:
 
 ---
 
-## Developer Guide {#developer-guide}
+## Publishing a Static Website {#static-websites}
 
-Resources for building on Freenet:
+For content you publish and update yourself, such as a blog, documentation or a project page. No
+programming is required.
 
-- [Publish a Website](publish-a-website): Host a static website on Freenet -- no coding required.
-- [Use Your Own Domain](custom-domains): Serve your Freenet web app at your own domain, with
-  automatic HTTPS.
-- [Share Links](share-links): Turn your app's local link into a `freenet.org/open` link that works
-  whether or not the visitor has Freenet installed.
-- [Remote Access to a Node](remote-access): Safely reach your local node's API from another device
-  (SSH tunnel, Tailscale).
+- [Publish a Static Website](publish-a-website): Put a folder of HTML, CSS and JavaScript (or the
+  output of Hugo, Jekyll and similar) on Freenet with `fdev website`.
+
+If visitors need to create or change data (chat, comments, accounts, shared documents), you need an
+app instead; see the next section.
+
+---
+
+## Building an App {#developer-guide}
+
+For anything with shared or changing state: a contract holds the shared state on the network, a
+delegate keeps private data on the user's device, and a web UI ties them together.
+
+- **AI-assisted development (recommended starting point):** the
+  [freenet-agent-skills](https://github.com/freenet/freenet-agent-skills) plugin teaches Claude
+  Code and other coding agents to design and build contracts, delegates and UI, run a local node,
+  and upgrade a live app safely. See [AI-Assisted Development](/build/#ai-assisted-development)
+  for installation.
 - [Tutorial: Create an App](tutorial): Step-by-step guide to creating a decentralized app.
 - [Contract Interfaces](contract-interface): The Rust contract-authoring API (`ContractInterface`).
   Full API on [docs.rs](https://docs.rs/freenet-stdlib).
@@ -78,6 +92,19 @@ Resources for building on Freenet:
 - [Upgrading Contracts and Delegates](upgrading-contracts): Ship a new version without stranding
   users' state and secrets under the old key.
 - [Manifest Format](manifest): Details about the `freenet.toml` configuration format.
+
+---
+
+## Publishing and Sharing {#publishing-and-sharing}
+
+These apply to static websites and apps alike:
+
+- [Use Your Own Domain](custom-domains): Serve your site or app at your own domain, with automatic
+  HTTPS.
+- [Share Links](share-links): Turn your app's local link into a `freenet.org/open` link that works
+  whether or not the visitor has Freenet installed.
+- [Remote Access to a Node](remote-access): Safely reach your local node's API from another device
+  (SSH tunnel, Tailscale).
 
 ---
 
