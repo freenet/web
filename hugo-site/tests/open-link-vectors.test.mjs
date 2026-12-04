@@ -329,6 +329,18 @@ let localOnlyFailures = 0;
     maker.el("open-maker-local-only").style.display === "none",
     "maker reason still shown for an ordinary id",
   );
+  // The hosted peer's current name is parsed the same way as its older one.
+  // A fresh page each, so no choice is left over from an earlier link.
+  const webOut = runPage({}).runMaker(`https://web.freenet.org/v1/contract/web/${OTHER}/`);
+  check(
+    webOut.output === `https://freenet.org/open?via=browser#${OTHER}/`,
+    `maker made ${webOut.output} for a web.freenet.org link`,
+  );
+  const webVault = runPage({}).runMaker(`https://web.freenet.org/v2/contract/web/${VAULT}/`);
+  check(
+    webVault.output === `https://freenet.org/open#${VAULT}/`,
+    `maker made ${webVault.output} for a web.freenet.org vault link`,
+  );
 
   // "Already run Freenet" (the default) gives the vault the default link and
   // no note: there is nothing to explain.
