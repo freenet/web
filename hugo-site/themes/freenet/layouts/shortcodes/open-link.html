@@ -849,9 +849,10 @@
       m = s.match(/^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/v[12]\/contract\/web\/(.+)$/i);
       if (m) return { candidate: m[1], viaHint: null };
 
-      // The hosted demo peer's own copy of the same URL shape -- if you
-      // already have one of these, you were already using browser mode.
-      m = s.match(/^https?:\/\/try\.freenet\.org\/v[12]\/contract\/web\/(.+)$/i);
+      // The hosted peer's own copy of the same URL shape, under either of
+      // its names (web.freenet.org, or try.freenet.org, its older name):
+      // if you already have one of these, you were already using browser mode.
+      m = s.match(/^https?:\/\/(?:web|try)\.freenet\.org\/v[12]\/contract\/web\/(.+)$/i);
       if (m) return { candidate: m[1], viaHint: "browser" };
 
       // freenet://<id>/... (authority form).
