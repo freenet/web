@@ -31,12 +31,14 @@
     .rv-center{ text-align:center; }
     .rv-center .rv-head-sub{ margin-left:auto; margin-right:auto; }
 
-    .rv-btn{ display:inline-flex; align-items:center; justify-content:center; gap:.45rem; min-height:44px; font-family:var(--font-display); font-weight:600; font-size:.98rem; padding:.7rem 1.25rem; border-radius:var(--fn-radius-md); border:1px solid transparent; cursor:pointer; white-space:nowrap; transition:background-color var(--fn-duration-fast) var(--fn-ease), border-color var(--fn-duration-fast) var(--fn-ease); text-decoration:none; }
+    .rv-btn{ display:inline-flex; align-items:center; justify-content:center; gap:.45rem; min-height:44px; max-width:100%; font-family:var(--font-display); font-weight:600; font-size:.98rem; padding:.7rem 1.25rem; border-radius:var(--fn-radius-md); border:1px solid transparent; cursor:pointer; white-space:nowrap; transition:background-color var(--fn-duration-fast) var(--fn-ease), border-color var(--fn-duration-fast) var(--fn-ease); text-decoration:none; }
     .rv-btn:focus-visible{ outline:2px solid var(--fn-focus); outline-offset:2px; }
     .rv-btn-primary{ background:var(--fn-accent); color:var(--fn-on-accent)!important; }
     .rv-btn-primary:hover{ background:var(--fn-accent-hover); color:var(--fn-on-accent)!important; }
     .rv-btn-ghost{ border-color:var(--fn-control-border); color:var(--rv-ink)!important; background:var(--rv-card); }
     .rv-btn-ghost:hover{ background:var(--fn-selected); border-color:var(--rv-brand); }
+    .rv-sr-only{ position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+    @media (max-width:520px){ .rv-btn{ white-space:normal; text-align:center; } }
 
     /* hero */
     .rv-hero{ position:relative; overflow:hidden; }
@@ -72,7 +74,7 @@
     .rv-card-body .rv-eyebrow{ margin-bottom:.4rem; }
     .rv-step-t{ font-size:1.12rem; font-weight:600; margin:0 0 .35rem; }
     .rv-card-body p:not(.rv-eyebrow){ margin:0; font-size:.96rem; color:var(--rv-ink-soft); max-width:58ch; line-height:1.52; }
-    .rv-card-act{ display:flex; flex-direction:column; align-items:flex-end; text-align:right; gap:.5rem; }
+    .rv-card-act{ display:flex; flex-direction:column; align-items:flex-end; text-align:right; gap:.5rem; min-width:0; }
     .rv-opt-note{ font-size:.85rem; color:var(--rv-ink-faint); margin:0; }
     .rv-opt-note a{ text-decoration:underline; text-underline-offset:2px; }
 
@@ -103,7 +105,9 @@
     .rv-os-btn .rv-os-ic{ width:1.15em; height:1.15em; }
     .rv-os-cmd-wrap{ display:flex; align-items:stretch; max-width:100%; border:1px solid var(--fn-border); border-radius:var(--fn-radius-md); background:var(--fn-subtle); overflow:hidden; }
     .rv-os-cmd{ margin:0; flex:1 1 auto; min-width:0; padding:.7rem .85rem; overflow-x:auto; font-size:.82rem; line-height:1.45; }
+    .rv-os-cmd:focus-visible{ outline:2px solid var(--fn-focus); outline-offset:-2px; }
     .rv-os-cmd code{ white-space:nowrap; font-family:var(--fn-font-mono); color:var(--rv-ink); }
+    @media (max-width:620px){ .rv-os-cmd code{ white-space:pre-wrap; overflow-wrap:anywhere; } }
     .rv-copy-btn{ display:none; flex:0 0 auto; align-items:center; justify-content:center; gap:.35rem; min-width:4.7rem; padding:0 .85rem; border:none; border-left:1px solid var(--fn-border); background:var(--rv-card); color:var(--rv-ink); font-family:var(--font-display); font-size:.82rem; font-weight:600; cursor:pointer; transition:background-color var(--fn-duration-fast) var(--fn-ease), color var(--fn-duration-fast) var(--fn-ease); }
     .rv-js .rv-copy-btn{ display:inline-flex; }
     .rv-copy-btn:hover{ background:var(--fn-selected); color:var(--fn-accent); }
@@ -124,8 +128,11 @@
     .rv-phone .rv-po{ display:inline; }
     .rv-phone .rv-np{ display:none; }
     .rv-phone .rv-hero-desktop{ display:none; }
+    @media (max-width:1040px){
+      .rv-card-desktop{ grid-template-columns:minmax(0,1fr); gap:1.25rem; }
+    }
     @media (max-width:860px){
-      .rv-card-row,.rv-card-desktop{ grid-template-columns:1fr; gap:1.1rem; padding:1.35rem 1.25rem; }
+      .rv-card-row,.rv-card-desktop{ grid-template-columns:minmax(0,1fr); gap:1.1rem; padding:1.35rem 1.25rem; }
       .rv-card-act{ align-items:flex-start; text-align:left; }
     }
 

@@ -26,7 +26,7 @@
       <p class="rv-platform">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
         <span class="rv-np">Desktop app for Windows, macOS, and Linux. Free and open source.</span>
-        <span class="rv-po">Works in your phone's browser. Desktop app for Windows, macOS, and Linux.</span>
+        <span class="rv-po">Works in your phone's browser. Free and open source.</span>
       </p>
     </div>
     <div class="rv-hero-shot">
@@ -118,8 +118,9 @@
               <div class="rv-os-pane" data-os="linux" role="tabpanel" id="rv-os-pane-linux" aria-labelledby="rv-os-tab-linux">
                 <h4 class="rv-os-h">Linux</h4>
                 <div class="rv-os-cmd-wrap">
-                  <pre class="rv-os-cmd"><code>curl -fsSL https://freenet.org/river/install.sh | sh</code></pre>
-                  <button class="rv-copy-btn" type="button" data-copy="curl -fsSL https://freenet.org/river/install.sh | sh" aria-label="Copy Linux install command">Copy</button>
+                  <pre class="rv-os-cmd" tabindex="0"><code>curl -fsSL https://freenet.org/river/install.sh | sh</code></pre>
+                  <button class="rv-copy-btn" type="button" aria-label="Copy Linux install command">Copy</button>
+                  <span class="rv-sr-only rv-copy-status" role="status" aria-live="polite"></span>
                 </div>
                 <p>Downloads River, verifies the archive, and installs it for your user.</p>
                 <p class="rv-os-sub">Prefer a manual install? <a href="{{ $dl }}linux-x86_64.tar.gz">Download the tarball</a> (needs <code>libfontconfig</code>).</p>
@@ -151,29 +152,59 @@
 
       // Wire copy buttons before phone check so expanded mobile views work too.
       [].forEach.call(document.querySelectorAll('#choose .rv-copy-btn'),function(btn){
-        var timer=null;
+        var timer=null, baseLabel=btn.getAttribute('aria-label')||'Copy command';
+        var wrap=btn.closest('.rv-os-cmd-wrap');
+        var codeEl=wrap && wrap.querySelector('code');
+        var statusEl=wrap && wrap.querySelector('.rv-copy-status');
         btn.addEventListener('click',function(){
-          var text=btn.getAttribute('data-copy')||'';
+          var text=codeEl ? (codeEl.textContent||'').trim() : '';
           if(!text) return;
-          function markCopied(){
-            btn.textContent='Copied';
-            btn.classList.add('copied');
+          function showFeedback(label, srMsg, isCopied){
+            btn.textContent=label;
+            btn.setAttribute('aria-label', srMsg);
+            btn.classList.toggle('copied', !!isCopied);
+            if(statusEl){ statusEl.textContent=''; statusEl.textContent=srMsg; }
             if(timer) clearTimeout(timer);
-            timer=setTimeout(function(){ btn.textContent='Copy'; btn.classList.remove('copied'); },2000);
+            timer=setTimeout(function(){
+              btn.textContent='Copy';
+              btn.setAttribute('aria-label', baseLabel);
+              btn.classList.remove('copied');
+              if(statusEl) statusEl.textContent='';
+            },2000);
+          }
+          function selectCodeFallback(){
+            if(codeEl && window.getSelection && document.createRange){
+              var r=document.createRange();
+              r.selectNodeContents(codeEl);
+              var sel=window.getSelection();
+              sel.removeAllRanges();
+              sel.addRange(r);
+            }
+            showFeedback('Selected', 'Install command selected; press Control C to copy', false);
           }
           function fallbackCopy(){
             var ta=document.createElement('textarea');
             ta.value=text;
             ta.setAttribute('readonly','');
             ta.style.position='fixed';
+            ta.style.top='0';
+            ta.style.left='0';
             ta.style.opacity='0';
             document.body.appendChild(ta);
+            ta.focus({preventScroll:true});
             ta.select();
-            try{ if(document.execCommand('copy')) markCopied(); }catch(err){}
+            try{ ta.setSelectionRange(0, text.length); }catch(err){}
+            var ok=false;
+            try{ ok=document.execCommand('copy'); }catch(err){}
             document.body.removeChild(ta);
+            try{ btn.focus({preventScroll:true}); }catch(err){}
+            if(ok) showFeedback('Copied', 'Install command copied to clipboard', true);
+            else selectCodeFallback();
           }
           if(n.clipboard && n.clipboard.writeText){
-            n.clipboard.writeText(text).then(markCopied, fallbackCopy);
+            n.clipboard.writeText(text).then(function(){
+              showFeedback('Copied', 'Install command copied to clipboard', true);
+            }, fallbackCopy);
           }else{
             fallbackCopy();
           }
@@ -185,9 +216,21 @@
         : (window.matchMedia && matchMedia('(pointer: coarse)').matches && window.innerWidth<768);
       if(phone){
         d.classList.add('rv-phone');
-        if(more && location.hash!=='#desktop') more.removeAttribute('open');
+        function openDesktop(scroll){
+          if(more) more.setAttribute('open','');
+          if(scroll){
+            var el=document.getElementById('desktop');
+            if(el) el.scrollIntoView();
+          }
+        }
+        if(location.hash==='#desktop') openDesktop(true);
+        else if(more) more.removeAttribute('open');
         window.addEventListener('hashchange',function(){
-          if(more && location.hash==='#desktop') more.setAttribute('open','');
+          if(location.hash==='#desktop') openDesktop(true);
+        });
+        document.addEventListener('click',function(e){
+          var a=e.target && e.target.closest && e.target.closest('a[href="#desktop"]');
+          if(a) openDesktop(true);
         });
         return;
       }
@@ -214,6 +257,7 @@
       tabs.forEach(function(t, idx){
         t.addEventListener('click',function(){ show(t.dataset.os, false); });
         t.addEventListener('keydown',function(e){
+          if(e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
           var next=-1;
           if(e.key==='ArrowRight') next=(idx+1)%tabs.length;
           else if(e.key==='ArrowLeft') next=(idx-1+tabs.length)%tabs.length;
@@ -228,8 +272,8 @@
       function warn(k){var w=box.querySelector('.rv-os-pane[data-os="'+k+'"] .rv-os-warn'); if(w) w.hidden=false;}
       if(os==='linux'&&/aarch64|arm/i.test(ua)) warn('linux');
       if(os==='windows'&&/ARM/i.test(ua)) warn('windows');
-      if(os==='windows'&&ud&&ud.getHighEntropyValues) ud.getHighEntropyValues(['architecture']).then(function(v){
-        if(/arm/i.test(v.architecture||'')) warn('windows');
+      if((os==='windows'||os==='linux')&&ud&&ud.getHighEntropyValues) ud.getHighEntropyValues(['architecture']).then(function(v){
+        if(/arm/i.test(v.architecture||'')) warn(os);
       }).catch(function(){});
     }catch(e){}
   })();
@@ -392,12 +436,12 @@
     </div>
     <div class="rv-final-box">
       <h2 class="rv-h2">The developers are in the room right now</h2>
-      <p>Join Freenet's developers and users in the official room in your browser, or download the desktop app.</p>
+      <p><span class="rv-np">Join Freenet's developers and users in the official room in your browser, or download the desktop app.</span><span class="rv-po">Join Freenet's developers and users in the official room right in your phone's browser.</span></p>
       <div class="rv-final-cta">
         <a class="rv-btn rv-btn-oncolor" href="{{ "try/" | relURL }}">Join the live room
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
         </a>
-        <a class="rv-btn rv-btn-ghost-oncolor" href="#desktop">Get the desktop app</a>
+        <a class="rv-btn rv-btn-ghost-oncolor rv-hero-desktop" href="#desktop">Get the desktop app</a>
         <a class="rv-btn rv-btn-ghost-oncolor" href="https://github.com/freenet/river">River on GitHub</a>
       </div>
     </div>
