@@ -291,55 +291,59 @@
     <div class="rv-topo-pair">
       <figure class="rv-topo-card">
         <p class="rv-topo-lbl">A normal chat app</p>
-        <svg class="rv-topo-svg" viewBox="0 0 240 166" role="img" aria-labelledby="rv-topo-normal-title">
+        <svg class="rv-topo-svg" width="240" height="176" viewBox="0 0 240 176" role="img" aria-labelledby="rv-topo-normal-title">
           <title id="rv-topo-normal-title">Hub-and-spoke diagram showing four chat members routing all messages through one central company server</title>
-          <line x1="42" y1="40" x2="104" y2="74" stroke="var(--fn-control-border)" stroke-width="1.6" stroke-dasharray="3 3"/>
-          <line x1="198" y1="40" x2="136" y2="74" stroke="var(--fn-control-border)" stroke-width="1.6" stroke-dasharray="3 3"/>
-          <line x1="42" y1="136" x2="104" y2="102" stroke="var(--fn-control-border)" stroke-width="1.6" stroke-dasharray="3 3"/>
-          <line x1="198" y1="136" x2="136" y2="102" stroke="var(--fn-control-border)" stroke-width="1.6" stroke-dasharray="3 3"/>
-          <rect x="74" y="63" width="92" height="50" rx="10" fill="var(--fn-subtle)" stroke="var(--fn-control-border)" stroke-width="1.6"/>
-          <text x="120" y="85" text-anchor="middle" class="rv-svg-lbl">Company</text>
-          <text x="120" y="100" text-anchor="middle" class="rv-svg-lbl">server</text>
-          <circle cx="42" cy="40" r="13" fill="var(--rv-brand-soft)"/>
-          <circle cx="42" cy="40" r="8" fill="var(--fn-accent)"/>
-          <text x="42" y="20" text-anchor="middle" class="rv-svg-lbl-accent">You</text>
-          <circle cx="198" cy="40" r="7.5" fill="var(--fn-surface)" stroke="var(--fn-control-border)" stroke-width="2"/>
-          <circle cx="42" cy="136" r="7.5" fill="var(--fn-surface)" stroke="var(--fn-control-border)" stroke-width="2"/>
-          <circle cx="198" cy="136" r="7.5" fill="var(--fn-surface)" stroke="var(--fn-control-border)" stroke-width="2"/>
-          <text x="212" y="159" text-anchor="end" class="rv-svg-lbl-muted">Other members</text>
+          <g aria-hidden="true">
+            <line x1="42" y1="40" x2="104" y2="74" stroke="var(--fn-control-border)" stroke-width="1.6" stroke-dasharray="3 3"/>
+            <line x1="198" y1="40" x2="136" y2="74" stroke="var(--fn-control-border)" stroke-width="1.6" stroke-dasharray="3 3"/>
+            <line x1="42" y1="136" x2="104" y2="102" stroke="var(--fn-control-border)" stroke-width="1.6" stroke-dasharray="3 3"/>
+            <line x1="198" y1="136" x2="136" y2="102" stroke="var(--fn-control-border)" stroke-width="1.6" stroke-dasharray="3 3"/>
+            <rect x="74" y="63" width="92" height="50" rx="10" fill="var(--fn-subtle)" stroke="var(--fn-control-border)" stroke-width="1.6"/>
+            <text x="120" y="85" text-anchor="middle" class="rv-svg-lbl">Company</text>
+            <text x="120" y="100" text-anchor="middle" class="rv-svg-lbl">server</text>
+            <circle cx="42" cy="40" r="13" fill="var(--fn-accent)" fill-opacity=".12"/>
+            <circle cx="42" cy="40" r="8" fill="var(--fn-accent)"/>
+            <text x="42" y="20" text-anchor="middle" class="rv-svg-lbl-accent">You</text>
+            <circle cx="198" cy="40" r="7.5" fill="var(--fn-surface)" stroke="var(--fn-control-border)" stroke-width="2"/>
+            <circle cx="42" cy="136" r="7.5" fill="var(--fn-surface)" stroke="var(--fn-control-border)" stroke-width="2"/>
+            <circle cx="198" cy="136" r="7.5" fill="var(--fn-surface)" stroke="var(--fn-control-border)" stroke-width="2"/>
+            <text x="224" y="168" text-anchor="end" class="rv-svg-lbl-muted">Other members</text>
+          </g>
         </svg>
         <figcaption class="rv-topo-cap">Every message and room goes through one operator's server.</figcaption>
       </figure>
       <figure class="rv-topo-card rv-topo-card-river">
         <p class="rv-topo-lbl">River on Freenet</p>
-        <svg class="rv-topo-svg" viewBox="0 0 240 166" role="img" aria-labelledby="rv-topo-river-title">
+        <svg class="rv-topo-svg" width="240" height="176" viewBox="0 0 240 176" role="img" aria-labelledby="rv-topo-river-title">
           <title id="rv-topo-river-title">Peer-to-peer mesh diagram showing four room members syncing across Freenet peers with no central server</title>
-          <g fill="none" stroke="var(--fn-route)" stroke-linecap="round">
-            <line x1="42" y1="40" x2="120" y2="26" stroke-width="1.6" stroke-opacity=".85"/>
-            <line x1="120" y1="26" x2="198" y2="40" stroke-width="1.6" stroke-opacity=".85"/>
-            <line x1="198" y1="40" x2="214" y2="88" stroke-width="1.6" stroke-opacity=".85"/>
-            <line x1="214" y1="88" x2="198" y2="136" stroke-width="1.6" stroke-opacity=".85"/>
-            <line x1="198" y1="136" x2="120" y2="148" stroke-width="1.6" stroke-opacity=".85"/>
-            <line x1="120" y1="148" x2="42" y2="136" stroke-width="1.6" stroke-opacity=".85"/>
-            <line x1="42" y1="136" x2="26" y2="88" stroke-width="1.6" stroke-opacity=".85"/>
-            <line x1="26" y1="88" x2="42" y2="40" stroke-width="1.6" stroke-opacity=".85"/>
-            <line x1="42" y1="40" x2="198" y2="40" stroke-width="1.3" stroke-opacity=".45"/>
-            <line x1="42" y1="40" x2="120" y2="148" stroke-width="1.3" stroke-opacity=".4"/>
-            <line x1="198" y1="40" x2="42" y2="136" stroke-width="1.3" stroke-opacity=".4"/>
-            <line x1="26" y1="88" x2="198" y2="136" stroke-width="1.3" stroke-opacity=".4"/>
-            <line x1="120" y1="26" x2="214" y2="88" stroke-width="1.3" stroke-opacity=".4"/>
+          <g aria-hidden="true">
+            <g fill="none" stroke="var(--fn-route)" stroke-linecap="round">
+              <line x1="42" y1="40" x2="120" y2="26" stroke-width="1.6" stroke-opacity=".85"/>
+              <line x1="120" y1="26" x2="198" y2="40" stroke-width="1.6" stroke-opacity=".85"/>
+              <line x1="198" y1="40" x2="214" y2="88" stroke-width="1.6" stroke-opacity=".85"/>
+              <line x1="214" y1="88" x2="198" y2="136" stroke-width="1.6" stroke-opacity=".85"/>
+              <line x1="198" y1="136" x2="120" y2="146" stroke-width="1.6" stroke-opacity=".85"/>
+              <line x1="120" y1="146" x2="42" y2="136" stroke-width="1.6" stroke-opacity=".85"/>
+              <line x1="42" y1="136" x2="26" y2="88" stroke-width="1.6" stroke-opacity=".85"/>
+              <line x1="26" y1="88" x2="42" y2="40" stroke-width="1.6" stroke-opacity=".85"/>
+              <line x1="42" y1="40" x2="198" y2="40" stroke-width="1.35" stroke-opacity=".55"/>
+              <line x1="42" y1="40" x2="120" y2="146" stroke-width="1.35" stroke-opacity=".55"/>
+              <line x1="198" y1="40" x2="42" y2="136" stroke-width="1.35" stroke-opacity=".55"/>
+              <line x1="26" y1="88" x2="198" y2="136" stroke-width="1.35" stroke-opacity=".55"/>
+              <line x1="120" y1="26" x2="214" y2="88" stroke-width="1.35" stroke-opacity=".55"/>
+            </g>
+            <circle cx="120" cy="26" r="5" fill="var(--fn-surface)" stroke="var(--fn-node)" stroke-width="1.8"/>
+            <circle cx="214" cy="88" r="5" fill="var(--fn-surface)" stroke="var(--fn-node)" stroke-width="1.8"/>
+            <circle cx="120" cy="146" r="5" fill="var(--fn-surface)" stroke="var(--fn-node)" stroke-width="1.8"/>
+            <circle cx="26" cy="88" r="5" fill="var(--fn-surface)" stroke="var(--fn-node)" stroke-width="1.8"/>
+            <circle cx="42" cy="40" r="13" fill="var(--fn-accent)" fill-opacity=".12"/>
+            <circle cx="42" cy="40" r="8" fill="var(--fn-accent)"/>
+            <text x="42" y="20" text-anchor="middle" class="rv-svg-lbl-accent">You</text>
+            <circle cx="198" cy="40" r="7.5" fill="var(--fn-route)"/>
+            <circle cx="42" cy="136" r="7.5" fill="var(--fn-route)"/>
+            <circle cx="198" cy="136" r="7.5" fill="var(--fn-route)"/>
+            <text x="224" y="168" text-anchor="end" class="rv-svg-lbl-muted">Room members</text>
           </g>
-          <circle cx="120" cy="26" r="5" fill="var(--fn-surface)" stroke="var(--fn-node)" stroke-width="1.8"/>
-          <circle cx="214" cy="88" r="5" fill="var(--fn-surface)" stroke="var(--fn-node)" stroke-width="1.8"/>
-          <circle cx="120" cy="148" r="5" fill="var(--fn-surface)" stroke="var(--fn-node)" stroke-width="1.8"/>
-          <circle cx="26" cy="88" r="5" fill="var(--fn-surface)" stroke="var(--fn-node)" stroke-width="1.8"/>
-          <circle cx="42" cy="40" r="13" fill="var(--rv-brand-soft)"/>
-          <circle cx="42" cy="40" r="8" fill="var(--fn-accent)"/>
-          <text x="42" y="20" text-anchor="middle" class="rv-svg-lbl-accent">You</text>
-          <circle cx="198" cy="40" r="7.5" fill="var(--fn-route)"/>
-          <circle cx="42" cy="136" r="7.5" fill="var(--fn-route)"/>
-          <circle cx="198" cy="136" r="7.5" fill="var(--fn-route)"/>
-          <text x="212" y="159" text-anchor="end" class="rv-svg-lbl-muted">Room members</text>
         </svg>
         <figcaption class="rv-topo-cap">Peers sync the room across Freenet with no server in the middle.</figcaption>
       </figure>

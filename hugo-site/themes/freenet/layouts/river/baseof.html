@@ -148,13 +148,13 @@
     .rv-topo-card-river{ border-color:color-mix(in srgb, var(--rv-brand) 48%, var(--rv-line)); }
     .rv-topo-lbl{ font-family:var(--font-display); font-size:.72rem; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--rv-ink-faint); margin:0 0 .5rem; }
     .rv-topo-card-river .rv-topo-lbl{ color:var(--rv-brand); }
-    .rv-topo-svg{ display:block; width:100%; height:auto; }
+    .rv-topo-svg{ display:block; width:100%; max-width:280px; height:auto; margin-inline:auto; flex-shrink:0; }
     .rv-svg-lbl{ font-family:var(--fn-font-sans); font-size:11.5px; font-weight:600; fill:var(--fn-text); }
     .rv-svg-lbl-accent{ font-family:var(--fn-font-sans); font-size:11.5px; font-weight:700; fill:var(--fn-accent); }
     .rv-svg-lbl-muted{ font-family:var(--fn-font-sans); font-size:10.5px; font-weight:500; fill:var(--fn-muted); }
     .rv-topo-cap{ margin:.6rem 0 0; font-size:.84rem; line-height:1.42; color:var(--rv-ink-soft); }
     .rv-topo-card-river .rv-topo-cap{ color:var(--rv-ink); }
-    @media (max-width:900px){ .rv-whatis{ grid-template-columns:minmax(0,1fr); gap:1.6rem; } }
+    @media (max-width:1020px){ .rv-whatis{ grid-template-columns:minmax(0,1fr); gap:1.6rem; } }
     @media (max-width:560px){ .rv-topo-pair{ grid-template-columns:minmax(0,1fr); } }
 
     /* pillars */
