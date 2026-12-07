@@ -239,7 +239,9 @@
     <div class="tab-pane active" data-os="linux" role="tabpanel" id="os-pane-linux" aria-labelledby="os-tab-linux">
         <p>Run this command in your terminal:</p>
         <pre><code class="language-bash">curl -fsSL https://freenet.org/install.sh | sh</code></pre>
-        <p>This downloads and installs Freenet and sets up a background service. Run the start command printed at the end to start your peer.</p>
+        <p>This downloads and installs Freenet, and offers to set up a systemd background service.
+        Run the command the installer prints to start your peer (or <code>freenet network</code>
+        without systemd).</p>
         <p class="os-alt">Running a server, a NAS or a Raspberry Pi? There's an official
         container image that keeps itself updated:
         <a href="/quickstart/docker/">run Freenet in Docker</a>.</p>

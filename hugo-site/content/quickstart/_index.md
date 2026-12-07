@@ -57,7 +57,7 @@ room name, click **"Leave Room"**, then get a new invite.
 **Containers & headless servers:** There is an official container image, and it is the easier
 route on a server: see [run Freenet in Docker](/quickstart/docker/). If you are instead running
 the installer inside an existing container or LXC and service installation fails, use the
-system-wide service: `sudo freenet service install --system`
+system-wide service: `sudo ~/.local/bin/freenet service install --system`
 
 **Network requirements:** Freenet uses UDP hole punching for peer-to-peer connections. Most home
 routers support this without configuration. Strict corporate firewalls may block connections. If
