@@ -58,7 +58,7 @@ Restart the peer after editing:
 - **Windows:** restart Freenet from the tray icon.
 
 Most settings also exist as command-line flags if you run `freenet network` yourself; see
-`freenet network --help`. The background service started by the installer passes no flags, so use
+`freenet network --help`. The background service set up by the installer passes no flags, so use
 the dashboard or `config.toml` for it.
 
 ## Resource limits
