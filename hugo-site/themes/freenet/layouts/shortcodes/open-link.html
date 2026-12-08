@@ -479,10 +479,12 @@
     }
 
     // Everything after the id is opaque to this page: an app's own path,
-    // query and nested fragment, copied verbatim from its local link. It is
-    // never parsed apart here, only checked so it cannot make a browser (or
-    // the freenet:// handler, which applies the same rules) treat it as something other than
-    // a sub-path of the fixed prefix each destination button hard-codes.
+    // query and nested fragment, copied verbatim from its local link. Aside
+    // from inspecting query parameter names for `invitation` (to keep bearer
+    // invitation keys off try.freenet.org), it is forwarded verbatim and only
+    // checked so it cannot make a browser (or the freenet:// handler, which
+    // applies the same rules) treat it as something other than a sub-path of
+    // the fixed prefix each destination button hard-codes.
     // `{}|^` are added to the RFC 3986 unreserved/reserved set because they
     // are NOT in the WHATWG fragment percent-encode set, so a browser leaves
     // them unencoded in `location.hash` -- rejecting them here would show
@@ -771,11 +773,13 @@
       localOnlyNote.textContent = localOnly || "";
       localOnlyNote.style.display = localOnly ? "" : "none";
 
-      // A local-only app never gets the hidden try option as its primary,
-      // whatever ?via= asked for.
+      // A local-only app or ?invitation= link never gets the hidden try option
+      // as its primary, whatever ?via= asked for. When ?via=browser is refused,
+      // fall back to defaultLayout(localOnly) so "Get Freenet" stays visible as
+      // the secondary action alongside "Open in my Freenet (this computer)".
       var primaryId = primaryOptionIdForVia(viaParam);
       if (localOnly && primaryId === "open-link-opt-try") primaryId = "open-link-opt-local";
-      if (viaParam === null) {
+      if (viaParam === null || (localOnly && viaParam === "browser")) {
         defaultLayout(localOnly);
       } else {
         layoutButtons(primaryId);

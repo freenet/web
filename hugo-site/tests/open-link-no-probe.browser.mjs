@@ -81,6 +81,50 @@ try {
       }
       await context.close();
     }
+
+    // ?invitation= under ?via=browser must stay local-only in a real browser:
+    // no redirect to try.freenet.org, no loopback probe, try option hidden,
+    // local-only note visible, and local button primary.
+    {
+      const context = await browser.newContext(ctxOpts);
+      const page = await context.newPage();
+      const requested = [];
+      await context.route("**/*", (route) => {
+        const url = route.request().url();
+        requested.push(url);
+        if (url === `${ORIGIN}/open?via=browser`) {
+          return route.fulfill({ contentType: "text/html", body: PAGE });
+        }
+        return route.abort();
+      });
+      await page.goto(`${ORIGIN}/open?via=browser#${ID}/?invitation=abc123`);
+      await page.waitForSelector("#open-link-valid", { state: "visible" });
+      await page.waitForTimeout(500);
+
+      const badReqs = requested.filter((u) => isLocal(u) || u.includes("try.freenet.org"));
+      if (badReqs.length) {
+        failures++;
+        console.error(`FAIL ${name} invitation via=browser: unexpected requests ${JSON.stringify(badReqs)}`);
+      }
+      const primary = await page.$eval("#open-link-primary-slot a", (a) => a.id);
+      if (primary !== "open-link-local") {
+        failures++;
+        console.error(`FAIL ${name} invitation via=browser: primary is ${primary}`);
+      }
+      if (await page.isVisible("#open-link-opt-try")) {
+        failures++;
+        console.error(`FAIL ${name} invitation via=browser: try option is visible`);
+      }
+      if (!(await page.isVisible("#open-link-local-only"))) {
+        failures++;
+        console.error(`FAIL ${name} invitation via=browser: local-only note is hidden`);
+      }
+      if (!(await page.isVisible("#open-link-secondary-slot #open-link-opt-quickstart"))) {
+        failures++;
+        console.error(`FAIL ${name} invitation via=browser: quickstart secondary is hidden`);
+      }
+      await context.close();
+    }
   }
 } finally {
   await browser.close();

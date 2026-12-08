@@ -33,8 +33,8 @@ Everything after the _first_ `#` is a URL fragment. Browsers never send a fragme
 freenet.org never learns which contract, path or query a visitor is opening: it serves the same
 static page to everyone and reads the rest with JavaScript, in the visitor's own browser. That is
 also why an app's own fragment (state like `#store=...` or `#room=...`) needs a second, literal `#`
-inside the outer one. `/open` passes everything after the contract id through unchanged; it never
-parses it apart.
+inside the outer one. `/open` forwards everything after the contract id verbatim (inspecting only
+the query parameter names for `invitation` to decide whether to keep a link local-only).
 
 ## Example
 
@@ -62,9 +62,9 @@ click, not a row of equally-weighted unknowns. The four possible buttons are:
 - **Use in your browser**: the same target on `try.freenet.org`, a peer we host, for anyone who
   wants to look without installing anything. It's a single shared demo peer, so it can be slow or
   busy under load. See the `?via=browser` section below for the tradeoff this implies for
-  higher-traffic sharing. Apps that hold keys a visitor should keep on their own peer, currently
-  just the Ghost Key vault, get a note saying so instead of this button; the list is `LOCAL_ONLY`
-  in `open-link.html`.
+  higher-traffic sharing. Apps and links that carry keys a visitor should keep on their own peer
+  (apps listed in `LOCAL_ONLY` in `open-link.html`, such as the Ghost Key vault, plus any link with
+  an `?invitation=` query parameter) get a note saying so instead of this button.
 - **Open in Freenet**: `freenet:<contract-id>/<path>...`, which the visitor's own Freenet opens on
   their local peer. The handler
   ([freenet-core#5726](https://github.com/freenet/freenet-core/issues/5726)) first shipped in
@@ -97,9 +97,9 @@ https://freenet.org/open?via=browser#<contract-id>/<path>?<query>#<app-fragment>
   normal "looks broken" page instead. This is what the Facebook-audience case above wants. Since
   `try.freenet.org` is one shared peer, this suits occasional or small-audience sharing rather than
   a high-traffic post. [freenet-core#5773](https://github.com/freenet/freenet-core/issues/5773)
-  tracks scaling it up. A `LOCAL_ONLY` app (the Ghost Key vault) never redirects: the page shows
-  **Open in my Freenet (this computer)** with a note explaining why, and the link-making tool won't produce a
-  `?via=browser` link for it.
+  tracks scaling it up. A `LOCAL_ONLY` app (such as the Ghost Key vault) or any `?invitation=` link
+  never redirects: the page shows **Open in my Freenet (this computer)** and **Get Freenet** with a
+  note explaining why, and the link-making tool won't produce a `?via=browser` link for it.
 - **`?via=local`**: makes **Open in my Freenet (this computer)** the primary button. Use it when you
   know your audience runs Freenet.
 - **`?via=app`**: makes **Open in Freenet** the primary button instead. Only worth setting if you
