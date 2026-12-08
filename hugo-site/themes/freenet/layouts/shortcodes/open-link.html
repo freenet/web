@@ -349,18 +349,56 @@
     })();
     var CONTRACT_KEY_BYTES = 32;
 
-    // Apps that hold keys a visitor should keep on their own peer. For these
-    // the "Use in your browser" option is replaced by the reason, ?via=browser
-    // does not redirect, and the share-link maker never makes a browser link:
-    // try.freenet.org is for trying Freenet out, and anything stored there
-    // lives on a peer we host. Keyed by the app's web container id, so a
-    // re-key of the app must update its entry here too.
+    // Apps and link types that hold keys a visitor should keep on their own
+    // peer. For these the "Use in your browser" option is replaced by the
+    // reason, ?via=browser does not redirect, and the share-link maker never
+    // makes a browser link: try.freenet.org is for trying Freenet out, and
+    // anything stored there lives on a peer we host. Keyed by the app's web
+    // container id, so a re-key of the app must update its entry here too.
     var LOCAL_ONLY = Object.create(null);
     // Ghost Key vault (freenet/ghostkeys, published-contract/contract-id.txt).
     LOCAL_ONLY["DLog47hEsrtuGT4N5XCeMBG45m4n1aWM89tBZXue2E1N"] =
       "This is the Ghost Key vault, so open it on your own peer. " +
       "try.freenet.org is for trying Freenet out, and a Ghost Key kept there lives on a " +
       "peer we host instead of your computer.";
+    var INVITATION_LOCAL_ONLY_REASON =
+      "This link includes a personal invitation key, so open it on your own peer. " +
+      "try.freenet.org runs on a shared peer we host, and opening an invitation there " +
+      "would keep your room key on that server instead of your computer.";
+
+    // Returns true when `rest`'s query string (between '?' and any app '#')
+    // carries an `invitation` parameter. River invitation links embed a
+    // bearer private signing key (and, for private rooms, the room encryption
+    // key), so they must open on the visitor's own peer rather than on the
+    // shared try.freenet.org demo peer.
+    function hasInvitationParam(rest) {
+      var qIdx = rest.indexOf("?");
+      if (qIdx === -1) return false;
+      var hashIdx = rest.indexOf("#");
+      if (hashIdx !== -1 && hashIdx < qIdx) return false;
+      var query = hashIdx === -1 ? rest.slice(qIdx + 1) : rest.slice(qIdx + 1, hashIdx);
+      if (!query) return false;
+      var pairs = query.split("&");
+      for (var i = 0; i < pairs.length; i++) {
+        var pair = pairs[i];
+        var eqIdx = pair.indexOf("=");
+        var rawKey = eqIdx === -1 ? pair : pair.slice(0, eqIdx);
+        var key = rawKey;
+        try {
+          key = decodeURIComponent(rawKey);
+        } catch (e) {
+          // Keep rawKey if percent-sequence is not valid UTF-8.
+        }
+        if (key.toLowerCase() === "invitation") return true;
+      }
+      return false;
+    }
+
+    function localOnlyReason(contractId, rest) {
+      if (LOCAL_ONLY[contractId]) return LOCAL_ONLY[contractId];
+      if (hasInvitationParam(rest)) return INVITATION_LOCAL_ONLY_REASON;
+      return null;
+    }
     // A genuine 32-byte id encodes to at most 44 base58 characters; 64 is a
     // generous ceiling above that. Rejecting anything longer before decoding
     // keeps a pasted wall of text from making this page do O(n^2) bignum
@@ -441,10 +479,12 @@
     }
 
     // Everything after the id is opaque to this page: an app's own path,
-    // query and nested fragment, copied verbatim from its local link. It is
-    // never parsed apart here, only checked so it cannot make a browser (or
-    // the freenet:// handler, which applies the same rules) treat it as something other than
-    // a sub-path of the fixed prefix each destination button hard-codes.
+    // query and nested fragment, copied verbatim from its local link. Aside
+    // from inspecting query parameter names for `invitation` (to keep bearer
+    // invitation keys off try.freenet.org), it is forwarded verbatim and only
+    // checked so it cannot make a browser (or the freenet:// handler, which
+    // applies the same rules) treat it as something other than a sub-path of
+    // the fixed prefix each destination button hard-codes.
     // `{}|^` are added to the RFC 3986 unreserved/reserved set because they
     // are NOT in the WHATWG fragment percent-encode set, so a browser leaves
     // them unencoded in `location.hash` -- rejecting them here would show
@@ -726,18 +766,20 @@
       document.getElementById("open-link-try").href = tryUrl;
 
       // Set both ways every time: hashchange can move between a local-only
-      // app and any other.
-      var localOnly = LOCAL_ONLY[contractId];
+      // link (e.g. Ghost Key vault or an ?invitation= link) and any other.
+      var localOnly = localOnlyReason(contractId, parts.rest);
       document.getElementById("open-link-opt-try").style.display = localOnly ? "none" : "";
       var localOnlyNote = document.getElementById("open-link-local-only");
       localOnlyNote.textContent = localOnly || "";
       localOnlyNote.style.display = localOnly ? "" : "none";
 
-      // A local-only app never gets the hidden try option as its primary,
-      // whatever ?via= asked for.
+      // A local-only app or ?invitation= link never gets the hidden try option
+      // as its primary, whatever ?via= asked for. When ?via=browser is refused,
+      // fall back to defaultLayout(localOnly) so "Get Freenet" stays visible as
+      // the secondary action alongside "Open in my Freenet (this computer)".
       var primaryId = primaryOptionIdForVia(viaParam);
       if (localOnly && primaryId === "open-link-opt-try") primaryId = "open-link-opt-local";
-      if (viaParam === null) {
+      if (viaParam === null || (localOnly && viaParam === "browser")) {
         defaultLayout(localOnly);
       } else {
         layoutButtons(primaryId);
@@ -920,10 +962,10 @@
       }
 
       var chosenVia = document.querySelector('input[name="open-maker-via"]:checked').value;
-      // A local-only app gets the default link whatever was chosen, and the
-      // reason is shown with it: /open would refuse the browser redirect
-      // for it anyway.
-      var localOnly = LOCAL_ONLY[contractId];
+      // A local-only app or ?invitation= link gets the default link whatever
+      // was chosen, and the reason is shown with it: /open would refuse the
+      // browser redirect for it anyway.
+      var localOnly = localOnlyReason(contractId, parts.rest);
       var makerLocalOnly = document.getElementById("open-maker-local-only");
       makerLocalOnly.textContent = localOnly && chosenVia === "browser" ? localOnly : "";
       makerLocalOnly.style.display = localOnly && chosenVia === "browser" ? "" : "none";
