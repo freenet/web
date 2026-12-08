@@ -182,16 +182,32 @@ for (const v of vectors) {
 }
 console.log(`${vectors.length} vectors, ${failures} failures`);
 
-// --- ?via=browser: must redirect exactly the valid vectors, and never the
-// invalid ones, to the fixed try.freenet.org destination. Using real
-// URLSearchParams here (passed into the vm context above) matters: without
-// it, `getViaParam()`'s try/catch silently swallows the missing global and
-// always returns null, which would make every assertion in this block pass
-// vacuously without ever exercising the redirect decision at all. ---
+// --- ?via=browser: must redirect valid non-local-only vectors, and never
+// redirect invalid vectors or ?invitation= links (which carry bearer keys and
+// stay local-only). Using real URLSearchParams here (passed into the vm
+// context above) matters: without it, `getViaParam()`'s try/catch silently
+// swallows the missing global and always returns null, which would make every
+// assertion in this block pass vacuously without ever exercising the redirect
+// decision at all. ---
+const hasInvitationQuery = (localPath) => {
+  const q = localPath.indexOf("?");
+  if (q === -1) return false;
+  const h = localPath.indexOf("#");
+  if (h !== -1 && h < q) return false;
+  const query = h === -1 ? localPath.slice(q + 1) : localPath.slice(q + 1, h);
+  return query.split("&").some((pair) => {
+    const rawKey = pair.split("=")[0];
+    let key = rawKey;
+    try {
+      key = decodeURIComponent(rawKey);
+    } catch {}
+    return key.toLowerCase() === "invitation";
+  });
+};
 let viaFailures = 0;
 for (const v of vectors) {
   const { shown, replacedTo } = runPage({ hash: "#" + v.raw, search: "?via=browser" });
-  if (v.valid) {
+  if (v.valid && !hasInvitationQuery(v.local_path)) {
     const want = "https://try.freenet.org" + v.local_path;
     if (replacedTo !== want) {
       viaFailures++;
@@ -201,10 +217,10 @@ for (const v of vectors) {
     }
   } else if (replacedTo !== null) {
     // Not "must show open-link-invalid": an empty vector legitimately shows
-    // open-link-missing instead (a different, also-correct non-valid
-    // state -- see the base loop above, which already treats that as
-    // valid=false). The one invariant that matters for `via=browser`
-    // specifically is that nothing not valid ever redirects anywhere.
+    // open-link-missing instead, and a valid ?invitation= link shows
+    // open-link-valid in local-only mode. The invariant for `via=browser`
+    // here is that invalid vectors and local-only ?invitation= links never
+    // redirect to try.freenet.org.
     viaFailures++;
     console.error(
       `FAIL via=browser ${JSON.stringify(v.raw.slice(0, 80))} (${v.note}): must never redirect ` +
@@ -353,6 +369,78 @@ let localOnlyFailures = 0;
   check(
     localMaker.el("open-maker-local-only").style.display === "none",
     "maker reason shown for the vault with the default choice",
+  );
+
+  // Invitation links (?invitation=, &invitation=, mixed-case, percent-encoded)
+  // carry bearer private keys and must be treated as local-only on any
+  // contract id: try.freenet.org hidden, note shown, local primary, quickstart
+  // secondary, ?via=browser blocked, and maker refuses a browser link.
+  for (const invRest of [
+    "/?invitation=abc123",
+    "?invitation=abc123",
+    "/?foo=1&invitation=abc123#sec",
+    "/?INVITATION=abc123",
+    "/?%69nvitation=abc123",
+  ]) {
+    const invPage = runPage({ hash: "#" + OTHER + invRest });
+    check(invPage.shown === "open-link-valid", `invitation ${invRest} showed ${invPage.shown}`);
+    check(tryHidden(invPage.el), `try option visible for invitation ${invRest}`);
+    check(noteShown(invPage.el), `no local-only note for invitation ${invRest}`);
+    check(
+      primaryOf(invPage.el) === "open-link-opt-local",
+      `invitation ${invRest} primary is ${primaryOf(invPage.el)}`,
+    );
+    check(
+      invPage.el("open-link-secondary-slot").lastAppended?.id === "open-link-opt-quickstart",
+      `invitation ${invRest} secondary is ${invPage.el("open-link-secondary-slot").lastAppended?.id}`,
+    );
+
+    const invVia = runPage({ hash: "#" + OTHER + invRest, search: "?via=browser" });
+    check(
+      invVia.replacedTo === null,
+      `via=browser redirected invitation ${invRest} to ${invVia.replacedTo}`,
+    );
+    check(
+      primaryOf(invVia.el) === "open-link-opt-local",
+      `via=browser invitation ${invRest} primary is ${primaryOf(invVia.el)}`,
+    );
+  }
+
+  // Hashchange from an ?invitation= link to a public ?room= link must restore
+  // try.freenet.org and clear the local-only note.
+  const invNav = runPage({ hash: "#" + OTHER + "/?invitation=abc123" });
+  check(tryHidden(invNav.el), "invitation initial state should hide try");
+  invNav.navigate("#" + OTHER + "/?room=publicroom");
+  check(!tryHidden(invNav.el), "try option still hidden after moving from invitation to room");
+  check(
+    invNav.el("open-link-local-only").style.display === "none",
+    "note still shown after moving from invitation to room",
+  );
+  check(
+    primaryOf(invNav.el) === "open-link-opt-try",
+    `room primary after leaving invitation is ${primaryOf(invNav.el)}`,
+  );
+
+  // An ?invitation= inside the app fragment (after '#') or a similarly named
+  // param must NOT trigger local-only mode.
+  for (const nonInvRest of ["/#frag?invitation=abc", "/?room=abc", "/?not_invitation=abc"]) {
+    const pNon = runPage({ hash: "#" + OTHER + nonInvRest });
+    check(!tryHidden(pNon.el), `try option unexpectedly hidden for ${nonInvRest}`);
+  }
+
+  // Maker must refuse ?via=browser for an ?invitation= link and show a note.
+  const invMaker = runPage({});
+  const invMakerOut = invMaker.runMaker(
+    `https://try.freenet.org/v1/contract/web/${OTHER}/?invitation=secret`,
+  );
+  check(
+    invMakerOut.output === `https://freenet.org/open#${OTHER}/?invitation=secret`,
+    `maker made ${invMakerOut.output} for an invitation link`,
+  );
+  check(
+    invMaker.el("open-maker-local-only").style.display === "" &&
+      invMaker.el("open-maker-local-only").textContent.length > 0,
+    "maker shows no reason for refusing an invitation browser link",
   );
 }
 console.log(`local-only checks, ${localOnlyFailures} failures`);
