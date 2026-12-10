@@ -30,7 +30,8 @@ For a step-by-step walkthrough of building your own app, follow the
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 rustup target add wasm32-unknown-unknown
 
-# The Freenet node and the fdev developer tool
+# The Freenet node and the fdev developer tool. The Linux and macOS installer
+# (see /quickstart/) already provides both; build from source to track main:
 git clone https://github.com/freenet/freenet-core.git
 cd freenet-core
 cargo install --path crates/core   # `freenet` (the node)
@@ -45,14 +46,17 @@ in with `npm install @freenetorg/freenet-stdlib`.
 `freenet-ping` ships a small Makefile. From `apps/freenet-ping` in the freenet-core checkout:
 
 ```bash
-# Start a local node in another terminal first:
-freenet local
+# Start a local node in another terminal first. If the installer's service is
+# running it already uses port 7509 and the default folders, so give the local
+# node its own (see "Local Testing" in the tutorial for why):
+freenet local --ws-api-port 7510 \
+    --config-dir ~/freenet-dev/config --data-dir ~/freenet-dev/data
 
 # Build the contract and CLI
 make -f run-ping.mk build
 
 # Run against the local node's WebSocket API port
-make -f run-ping.mk run WS_PORT=7509
+make -f run-ping.mk run WS_PORT=7510   # 7509 if you run plain `freenet local`
 ```
 
 The app generates a random name and sends an update every second, logging the responses it receives

@@ -117,9 +117,9 @@ rustup target add wasm32-unknown-unknown
 
 ### Freenet and fdev
 
-If you installed Freenet with the [installer](/quickstart/), you already have both `freenet` (the
-node) and `fdev` (the developer tool used to publish). Check with `freenet --version` and
-`fdev --version`.
+The Linux and macOS [installer](/quickstart/) provides both `freenet` (the node) and `fdev` (the
+developer tool used to publish); on Windows `fdev` is an optional part of the setup wizard. Check
+with `freenet --version` and `fdev --version`.
 
 To track the `main` branch instead, build them from source:
 
@@ -488,23 +488,24 @@ args = ["test", "--workspace"]
 
 ### Local Testing
 
+If you installed Freenet with the installer, its background service already uses port 7509 and the
+default configuration and data folders, so a plain `freenet local` cannot start there. Worse, a
+setting you pass on the command line is saved to the `config.toml` in the configuration folder, and
+the service reads that same file, so a different port chosen for `freenet local` would move the
+service's dashboard to it after its next restart. Give the local node its own port and its own
+folders instead:
+
 ```bash
-# Start Freenet in local mode (no network)
-freenet local
+# Start Freenet in local mode (no network), separate from the installed service
+freenet local --ws-api-port 7510 \
+    --config-dir ~/freenet-dev/config --data-dir ~/freenet-dev/data
 
 # In another terminal, build your contract (see Deployment below to publish)
 cargo make build
 ```
 
-If you installed Freenet with the installer, its background service is already using port 7509, so
-`freenet local` cannot start on the default port. Either stop the service while you develop
-(`freenet service stop`, and `freenet service start` afterwards), or start the local node on
-another port and point `fdev` at it with `-p`:
-
-```bash
-freenet local --ws-api-port 7510
-fdev -p 7510 publish ...
-```
+Then pass `-p 7510` to `fdev` commands, so they talk to this node instead of the service. If you have
+no service installed, plain `freenet local` works and `fdev` needs no `-p`.
 
 ### Running River for Reference
 

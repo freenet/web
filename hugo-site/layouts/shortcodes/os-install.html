@@ -248,12 +248,15 @@
                 (or the directory in <code>FREENET_INSTALL_DIR</code>). If that directory is not on
                 your <code>PATH</code>, the installer says so.</li>
                 <li>Sets up a background service so the peer starts without you and can update
-                itself. It is a system-wide systemd service when the installer can use root or sudo,
-                and otherwise a user service with lingering enabled, so it keeps running when you are
-                logged out. Set <code>FREENET_NO_SERVICE=1</code> to skip the service; a peer without
-                one does not update itself.</li>
-                <li>Registers Freenet as the handler for <code>freenet://</code> links. To remove
-                that, run <code>freenet service url-handler unregister</code>.</li>
+                itself. It is usually a system-wide systemd service when the installer can use root or
+                sudo, and otherwise a user service with lingering enabled, so it keeps running when
+                you are logged out. To skip the service, run
+                <code>curl -fsSL https://freenet.org/install.sh | FREENET_NO_SERVICE=1 sh</code>. A
+                peer without a service exits when it detects a new release and stays stopped until
+                you start it again, so it does not keep itself updated.</li>
+                <li>On a desktop, registers Freenet as the handler for <code>freenet://</code>
+                links (not when the service is skipped). To remove that, run
+                <code>freenet service url-handler unregister</code>.</li>
                 <li>To remove everything, see the <a href="/uninstall/">uninstall guide</a>.</li>
             </ul>
         </details>
