@@ -63,24 +63,25 @@ the dashboard or `config.toml` for it.
 
 ## Turn off telemetry
 
-By default your peer sends diagnostic telemetry to the Freenet project's dashboard. `freenet
-network --help` describes it as covering operation timing and network topology, and says contract
-content is never included. To turn it off, put this line in `config.toml` with the other top-level settings, above the first
-`[section]` header if the file has one:
+Unless you turn it off, your peer sends diagnostic telemetry to the Freenet project's dashboard.
+`freenet network --help` describes it as covering operation timing and network topology, and says
+contract content is never included. To turn it off, put this line in `config.toml` with the other
+top-level settings, above the first `[section]` header if the file has one:
 
 ```toml
 telemetry-enabled = false
 ```
 
-If the file already has a `telemetry-enabled` line (older configs contain `telemetry-enabled =
-true`), change `true` to `false` instead of adding a second line. A duplicate stops the peer from
-starting.
+If the file already has a `telemetry-enabled` line (older configs contain
+`telemetry-enabled = true`), change `true` to `false` instead of adding a second line. A duplicate
+stops the peer from starting.
 
 Then restart the peer (see above). A `false` in `config.toml` turns telemetry off. After the restart
 the peer's log contains the line `Telemetry reporting is disabled`.
 
 If you start a node yourself with `freenet network` instead of using the service, setting the
-environment variable `FREENET_TELEMETRY_ENABLED=false` also turns it off. The command-line flag
+environment variable `FREENET_TELEMETRY_ENABLED=false` also turns it off, and the node saves that
+setting to `config.toml`, so it stays off on later starts. The command-line flag
 `--telemetry-enabled` has no `false` form, so it cannot turn telemetry off.
 
 ## Resource limits
