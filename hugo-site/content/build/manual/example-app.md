@@ -30,8 +30,8 @@ For a step-by-step walkthrough of building your own app, follow the
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 rustup target add wasm32-unknown-unknown
 
-# The Freenet node and the fdev developer tool. The Linux and macOS installer
-# (see /quickstart/) already provides both; build from source to track main:
+# The Freenet node and the fdev developer tool. The installers on /quickstart/
+# already provide both; build from source only to track main:
 git clone https://github.com/freenet/freenet-core.git
 cd freenet-core
 cargo install --path crates/core   # `freenet` (the node)
@@ -49,9 +49,10 @@ in with `npm install @freenetorg/freenet-stdlib`.
 # Start a local node in another terminal first. If the installer's service is
 # running it already uses port 7509 and the default folders, so give the local
 # node its own (see "Local Testing" in the tutorial for why):
-mkdir -p ~/freenet-dev/config ~/freenet-dev/data
+mkdir -p ~/freenet-dev/config ~/freenet-dev/data ~/freenet-dev/logs
 freenet local --ws-api-port 7510 \
-    --config-dir ~/freenet-dev/config --data-dir ~/freenet-dev/data
+    --config-dir ~/freenet-dev/config --data-dir ~/freenet-dev/data \
+    --log-dir ~/freenet-dev/logs
 
 # Build the contract and CLI
 make -f run-ping.mk build
