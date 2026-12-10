@@ -3,6 +3,7 @@ title: "Install Freenet: Join River"
 description: "Install Freenet and join the live River chat room where the project's developers and users talk. No company hosts it and no account is needed."
 date: 2025-01-01
 draft: false
+hide_child_pages: true
 ---
 
 Install Freenet and you'll join the live chat room where the project's developers and users talk.
@@ -20,7 +21,8 @@ live with us until you install.
 - **Auto-updates:** your peer updates as the network evolves; older versions stop working over
   time.
 - **Telemetry:** your peer reports diagnostic data to help debug the network, including peer
-  activity and general system info such as your OS.
+  activity and general system info such as your OS. See
+  [how to turn it off](/configuration/#turn-off-telemetry).
 - Do not use alpha builds for anything sensitive yet. {{< /alert >}}
 
 ## Step 1: Install Freenet to enter the room

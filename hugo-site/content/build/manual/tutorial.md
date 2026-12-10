@@ -117,8 +117,14 @@ rustup target add wasm32-unknown-unknown
 
 ### Freenet and fdev
 
+The installers on the [quickstart page](/quickstart/) provide both `freenet` (the node) and `fdev`
+(the developer tool used to publish). The Windows setup wizard downloads `fdev` as a separate step
+and continues without it if that step fails. Check with `freenet --version` and `fdev --version`.
+
+To track the `main` branch instead, build them from source. This puts a second copy of each tool in
+`~/.cargo/bin`; run `which freenet fdev` to see which copy your shell uses.
+
 ```bash
-# Clone and build from source
 git clone https://github.com/freenet/freenet-core.git
 cd freenet-core
 cargo install --path crates/core   # installs `freenet` (the node)
@@ -483,13 +489,29 @@ args = ["test", "--workspace"]
 
 ### Local Testing
 
+If you installed Freenet with the installer, its background service already uses port 7509 and the
+default configuration, data and log folders, so a plain `freenet local` cannot start there.
+
+Changing only the port is also not enough. A setting you pass on the command line is saved to the
+`config.toml` in the configuration folder, and the service reads that same file, so the service
+would move to the new port after its next restart. Give the local node its own port and its own
+folders instead:
+
 ```bash
-# Start Freenet in local mode (no network)
-freenet local
+# Start Freenet in local mode (no network), separate from the installed service.
+# The folders must exist before the first start.
+mkdir -p ~/freenet-dev/config ~/freenet-dev/data ~/freenet-dev/logs
+freenet local --ws-api-port 7510 \
+    --config-dir ~/freenet-dev/config --data-dir ~/freenet-dev/data \
+    --log-dir ~/freenet-dev/logs
 
 # In another terminal, build your contract (see Deployment below to publish)
 cargo make build
 ```
+
+Then give `fdev` the port before the subcommand, for example `fdev -p 7510 publish ...`, so it talks
+to this node instead of the service. If you have no service installed, plain `freenet local` works
+on port 7509.
 
 ### Running River for Reference
 
@@ -514,7 +536,9 @@ After building, publish your contract to the network:
 
 ```bash
 # The contract WASM is in target/wasm32-unknown-unknown/release/
-# `-p 7509` targets the local node's WebSocket API port (7509 is the default).
+# `-p 7509` targets the peer on port 7509: the installed service, which is on the
+# live network. To publish to the separate local test node from "Local Testing",
+# use `-p 7510` instead.
 fdev -p 7509 publish \
     --code target/wasm32-unknown-unknown/release/my_contract.wasm \
     contract \
@@ -549,4 +573,5 @@ use `--contract-wasm` if you need a custom container contract.
 
 - **Network deployment**: The public Freenet network is under active development
 - **Language support**: Contracts must be written in Rust (compiles to WASM)
-- **Tooling**: Build from source; packaged binaries coming soon
+- **Tooling**: The installer provides `freenet` and `fdev`; compiling contracts needs the Rust
+  toolchain from the prerequisites above

@@ -21,7 +21,8 @@ docker run -d --name freenet-node --network host \
 ```
 
 Then open <http://127.0.0.1:7509/> to reach the node's dashboard and any Freenet
-app it is serving.
+app it is serving. `--network host` works as described here only on Linux; on
+Docker Desktop for macOS or Windows see [Why `--network host`](#why---network-host).
 
 Or, with a `compose.yml`:
 
