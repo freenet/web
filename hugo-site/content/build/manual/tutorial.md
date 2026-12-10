@@ -496,7 +496,9 @@ service's dashboard to it after its next restart. Give the local node its own po
 folders instead:
 
 ```bash
-# Start Freenet in local mode (no network), separate from the installed service
+# Start Freenet in local mode (no network), separate from the installed service.
+# The folders must exist before the first start.
+mkdir -p ~/freenet-dev/config ~/freenet-dev/data
 freenet local --ws-api-port 7510 \
     --config-dir ~/freenet-dev/config --data-dir ~/freenet-dev/data
 

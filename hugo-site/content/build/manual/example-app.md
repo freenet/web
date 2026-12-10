@@ -49,6 +49,7 @@ in with `npm install @freenetorg/freenet-stdlib`.
 # Start a local node in another terminal first. If the installer's service is
 # running it already uses port 7509 and the default folders, so give the local
 # node its own (see "Local Testing" in the tutorial for why):
+mkdir -p ~/freenet-dev/config ~/freenet-dev/data
 freenet local --ws-api-port 7510 \
     --config-dir ~/freenet-dev/config --data-dir ~/freenet-dev/data
 
