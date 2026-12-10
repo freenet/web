@@ -241,6 +241,22 @@
         <pre><code class="language-bash">curl -fsSL https://freenet.org/install.sh | sh</code></pre>
         <p>This downloads and installs Freenet, sets up a systemd background service, and starts
         your peer automatically (or run <code>freenet network</code> without systemd).</p>
+        <details class="install-note">
+            <summary><strong>What the installer changes</strong></summary>
+            <ul>
+                <li>Installs <code>freenet</code> and <code>fdev</code> into <code>~/.local/bin</code>
+                (or the directory in <code>FREENET_INSTALL_DIR</code>). If that directory is not on
+                your <code>PATH</code>, the installer says so.</li>
+                <li>Sets up a background service so the peer starts without you and can update
+                itself. It is a system-wide systemd service when the installer can use root or sudo,
+                and otherwise a user service with lingering enabled, so it keeps running when you are
+                logged out. Set <code>FREENET_NO_SERVICE=1</code> to skip the service; a peer without
+                one does not update itself.</li>
+                <li>Registers Freenet as the handler for <code>freenet://</code> links. To remove
+                that, run <code>freenet service url-handler unregister</code>.</li>
+                <li>To remove everything, see the <a href="/uninstall/">uninstall guide</a>.</li>
+            </ul>
+        </details>
         <p class="os-alt">Running a server, a NAS or a Raspberry Pi? There's an official
         container image that keeps itself updated:
         <a href="/quickstart/docker/">run Freenet in Docker</a>.</p>

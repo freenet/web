@@ -117,8 +117,13 @@ rustup target add wasm32-unknown-unknown
 
 ### Freenet and fdev
 
+If you installed Freenet with the [installer](/quickstart/), you already have both `freenet` (the
+node) and `fdev` (the developer tool used to publish). Check with `freenet --version` and
+`fdev --version`.
+
+To track the `main` branch instead, build them from source:
+
 ```bash
-# Clone and build from source
 git clone https://github.com/freenet/freenet-core.git
 cd freenet-core
 cargo install --path crates/core   # installs `freenet` (the node)
@@ -491,6 +496,16 @@ freenet local
 cargo make build
 ```
 
+If you installed Freenet with the installer, its background service is already using port 7509, so
+`freenet local` cannot start on the default port. Either stop the service while you develop
+(`freenet service stop`, and `freenet service start` afterwards), or start the local node on
+another port and point `fdev` at it with `-p`:
+
+```bash
+freenet local --ws-api-port 7510
+fdev -p 7510 publish ...
+```
+
 ### Running River for Reference
 
 ```bash
@@ -549,4 +564,5 @@ use `--contract-wasm` if you need a custom container contract.
 
 - **Network deployment**: The public Freenet network is under active development
 - **Language support**: Contracts must be written in Rust (compiles to WASM)
-- **Tooling**: Build from source; packaged binaries coming soon
+- **Tooling**: The installer provides `freenet` and `fdev`; compiling contracts needs the Rust
+  toolchain from the prerequisites above

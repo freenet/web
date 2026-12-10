@@ -30,5 +30,6 @@ Its primary functions are:
   network
 - Manage communication between contracts, delegates, and UI components
 
-Built with Rust, the core is designed to be compact (ideally under 5 MB), efficient, and capable of
-running on a variety of devices such as smartphones, desktop computers, and embedded devices.
+Built with Rust, the core ships as a single self-contained binary (about 75 MB on Linux x86-64) and
+is designed to be efficient and capable of running on a variety of devices such as desktop computers
+and embedded devices.
