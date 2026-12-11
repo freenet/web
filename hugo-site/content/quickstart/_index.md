@@ -16,14 +16,14 @@ Want to look before installing? [Try River in your browser](/try/), the same roo
 network with no download. It runs on a peer we host instead of one on your machine, so your keys
 live with us until you install.
 
-{{< alert type="warning" >}} **Alpha notes:** Freenet is under active development.
+{{< alert type="warning" >}} **Good to know:** Freenet is under active development.
 
 - **Auto-updates:** your peer updates as the network evolves; older versions stop working over
   time.
 - **Telemetry:** your peer reports diagnostic data to help debug the network, including peer
   activity and general system info such as your OS. See
   [how to turn it off](/configuration/#turn-off-telemetry).
-- Do not use alpha builds for anything sensitive yet. {{< /alert >}}
+- Do not use Freenet for anything sensitive yet. {{< /alert >}}
 
 ## Step 1: Install Freenet to enter the room
 

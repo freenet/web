@@ -93,7 +93,7 @@
         <div class="rv-more-grid">
           <div class="rv-card-desktop" id="desktop">
             <div class="rv-desktop-info">
-              <p class="rv-eyebrow">Windows, macOS, and Linux &middot; early release</p>
+              <p class="rv-eyebrow">Windows, macOS, and Linux</p>
               <h3 class="rv-step-t">Get the desktop app</h3>
               <p>River in its own window, with system tray support, notifications, an unread badge, and optional launch at login. River checks for a local Freenet node and offers to install Freenet if it is not running.</p>
               <p class="rv-opt-note">Version {{ $ver }}. <a href="{{ $rel }}" class="rv-rel">All downloads and release notes</a>.</p>
@@ -429,13 +429,13 @@
   </div>
 </section>
 
-<!-- ============ WHERE RIVER IS TODAY (alpha honesty) ============ -->
+<!-- ============ WHERE RIVER IS TODAY ============ -->
 <section class="rv-band">
   <div class="rv-wrap">
     <div class="rv-head">
       <p class="rv-eyebrow">Straight talk</p>
       <h2 class="rv-h2">Where River is today</h2>
-      <p class="rv-head-sub">River and Freenet are alpha. Here's what works now and what to expect, so nothing surprises you after you install.</p>
+      <p class="rv-head-sub">Here's what works now and what to expect, so nothing surprises you after you install.</p>
     </div>
     <div class="rv-status">
       <div class="rv-status-col">
@@ -454,14 +454,13 @@
       <div class="rv-status-col">
         <h3 class="rv-status-t rv-status-alpha">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
-          Still alpha
+          What to expect
         </h3>
         <ul>
           <li>Running your own Freenet peer needs a computer (Windows, macOS, Linux); no mobile app yet</li>
           <li>The in-browser demo runs on a peer we host, so it is centralized; use the desktop app or install Freenet to run your own</li>
           <li>Your Freenet peer sends diagnostic telemetry (peer activity, general system info) to help debug the network. <a href="{{ "configuration/#turn-off-telemetry" | relURL }}">How to turn it off</a></li>
-          <li>Metadata isn't hidden: whether a room exists, its size, and message timing are observable</li>
-          <li>Not for sensitive communications yet</li>
+          <li>Metadata isn't hidden: whether a room exists, its size, and message timing are observable, so do not rely on River for sensitive communications yet</li>
           <li>The network changes fast, and peers auto-update</li>
         </ul>
       </div>
