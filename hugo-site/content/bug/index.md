@@ -136,19 +136,27 @@ If Freenet is installed on your machine, run this in a terminal:
 freenet service report
 ```
 
-It gathers your version, operating system, recent log entries and configuration, then asks you to
-describe the problem, uploads everything, and prints a short **report code** that looks like
-`X7K2M9`. Put that code in your bug report and the maintainers can pull up everything they need. If
-your node isn't responding, the command waits up to a minute for a reply before carrying on, so the
-prompt may take a while to appear.
+It gathers your version, operating system, recent log entries and configuration, and asks you to
+describe the problem. It then shows a summary of what it collected and asks whether to upload it to
+Freenet's report server (`[y/N]`). Nothing is sent unless you answer yes. Once it uploads, it prints
+a short **report code** that looks like `X7K2M9`. Put that code in your bug report and the
+maintainers can pull up everything they need. If your node isn't responding, the command waits up to
+a minute for a reply before carrying on, so the prompt may take a while to appear.
 
-That upload is more than logs, so it's worth knowing what's in it: your machine's hostname, recent
-log lines, your Freenet configuration file (which includes paths containing your username), and, if
-your node is running, its current network state. That state covers your peer ID, the addresses of
-the peers you're connected to, and every contract your node holds. For River that includes the rooms
-you're in.
+That upload is more than logs, so it's worth knowing what's in it: your machine's hostname (sent as
+is, so it may contain your name), recent log lines, your Freenet configuration with addresses,
+ports, paths, keys and hosts redacted, and, if your node is running, its current network state. That
+state covers your peer ID, the addresses of the peers you're connected to, and every contract your
+node holds. For River that includes the rooms you're in. In logs and node status, your home folder
+is replaced with `~` and other user names in home-folder paths with `<user>`.
 
 Your IP address is recorded when the upload is received.
+
+To upload from a script or another non-interactive session, add `--yes`. Without it, and without a
+terminal to ask on, the command refuses rather than upload unasked.
+
+These steps apply from Freenet 0.2.177. Older versions upload straight after you describe the
+problem, send the configuration file unredacted, and don't rewrite home-folder paths.
 
 If you'd rather read all of that before sending it, `freenet service report --local report.json`
 writes the same bundle to a file on your own machine and uploads nothing. You can't upload that
