@@ -389,5 +389,5 @@ implement, review, and iterate much more quickly than would otherwise be possibl
 We evaluate code by the safeguards around it, not by whether it was first written by a person or an
 AI tool. Changes go through multiple independent reviews by different AI models, along with unit
 tests, integration tests, and simulations of complete networks of Freenet peers before they are
-merged. Freenet is still alpha software and has bugs; these layers are intended to catch defects and
+merged. Freenet has bugs; these layers are intended to catch defects and
 regressions early and help us find and fix remaining problems quickly.

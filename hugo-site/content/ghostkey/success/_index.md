@@ -22,7 +22,7 @@ the vault will offer you the way back once the key has landed.
 **2. Back up when the vault asks.** The vault marks a new identity as
 un-backed-up and shows a reminder next to it, with a one-click download. Do
 that before you rely on the key for anything you would mind losing: on most
-setups the vault holds the only copy, and Freenet is still experimental.
+setups the vault holds the only copy.
 
 You can also download the certificate and signing key from this page right now
 if you would rather not wait — either copy works, and the vault can re-import
