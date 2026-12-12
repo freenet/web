@@ -185,9 +185,9 @@ this need for trust by distributing control, ensuring the sovereignty of each us
 
 # Does Freenet have decentralized domain names or DNS? {#does-freenet-have-decentralized-domain-names-or-dns}
 
-Not currently, and mostly on purpose. Domain names do three different jobs: identification,
-human-readable naming, and discovery. We think DNS is the wrong fit for all three on a decentralized
-network.
+Freenet does not have a built-in decentralized domain name registry, and this is mostly on purpose.
+Domain names do three different jobs: identification, human-readable naming, and discovery. We prefer
+to address these separately.
 
 - **Identification:** Freenet identifies content and applications by contract hashes, which are
   content-addressed keys. They're fully decentralized and cryptographically verifiable, but not
@@ -202,12 +202,16 @@ network.
   good name.
 
 - **Discovery:** "Find the thing I want" is really a search problem, not a naming one, and search
-  and recommendation handle it better than a global namespace can. That's what we're designing in
-  [Atlas](https://github.com/freenet/atlas), a decentralized discovery layer that's still at the
-  design stage.
+  and recommendation handle it better than a global namespace can. That's what we're building with
+  [Atlas](https://github.com/freenet/atlas), a decentralized discovery layer.
 
-So Freenet has no direct equivalent of decentralized domain names, because we don't think DNS is the
-right tool for either identification or discovery.
+Freenet also supports [conventional DNS domains](/build/manual/custom-domains/) for web apps.
+A domain owner can publish a DNS TXT record pointing to a Freenet contract and use a compatible
+web proxy to serve the app over HTTPS. This is an optional convenience: the underlying app remains
+accessible through its contract identifier without relying on that domain.
+
+Alternative naming systems can also be built on Freenet as services, without making a particular
+registry a requirement of the core protocol.
 
 # Who is behind Freenet? {#who-is-behind-freenet}
 
