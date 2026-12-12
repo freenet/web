@@ -145,10 +145,11 @@ a minute for a reply before carrying on, so the prompt may take a while to appea
 
 That upload is more than logs, so it's worth knowing what's in it: your machine's hostname (sent as
 is, so it may contain your name), recent log lines, your Freenet configuration with addresses,
-ports, paths, keys and hosts redacted, and, if your node is running, its current network state. That
-state covers your peer ID, the addresses of the peers you're connected to, and every contract your
-node holds. For River that includes the rooms you're in. In logs and node status, your home folder
-is replaced with `~` and other user names in home-folder paths with `<user>`.
+ports, paths, keys, hosts and any other setting not known to be safe redacted, and, if your node is
+running, its current network state. That state covers your peer ID, the addresses of the peers
+you're connected to, and every contract your node holds. For River that includes the rooms you're
+in. In logs and node status, your home folder is replaced with `~` and other user names in
+home-folder paths with `<user>`.
 
 Your IP address is recorded when the upload is received.
 
