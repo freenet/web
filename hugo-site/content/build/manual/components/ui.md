@@ -119,6 +119,34 @@ Content Security Policy:
 - Prefer vendoring third-party CSS/JS locally (copy into `public/`); the gateway applies a Content
   Security Policy, so verify any remote origins (such as a font CDN) against a real gateway.
 
+### Location (geolocation)
+
+From Freenet 0.2.178, an app can use the standard `navigator.geolocation` API
+(`getCurrentPosition`, `watchPosition`, `clearWatch`) with no changes. The sandboxed iframe cannot
+use geolocation itself, so the node injects a small script that passes these calls to the Freenet
+page around your app. That page asks the user for permission, then reads the location and passes
+it back.
+
+What users see and what your app gets:
+
+- The first request shows a bar from Freenet, outside your app, naming your app by its contract
+  key: **Allow once**, **Always allow this app** or **Deny**. The browser may then ask for its own
+  permission as well.
+- Permission is per app. An app that has been allowed does not make other apps allowed, even
+  though they are all served from the same node address.
+- Until the user answers, your callbacks are not called. After **Deny**, every request in that tab
+  fails at once with `PERMISSION_DENIED` (code 1) and the bar is not shown again until the page is
+  reloaded. Handle the error callback.
+- "Always" is remembered by the browser for that node. Users can revoke it on the node's **Apps
+  and permissions** page (`/permission/apps`); a watch running at that moment ends with
+  `PERMISSION_DENIED`. On a hosted node (for example web.freenet.org), only **Allow once** and
+  **Deny** are offered.
+- Positions are plain objects with the usual `coords` fields and `timestamp`. `instanceof
+  GeolocationPosition` is false, and `navigator.permissions.query({name: 'geolocation'})` does not
+  report the Freenet permission. Do not rely on either.
+- A tab can have at most 8 watches and 4 one-off requests running at once; extra requests fail with
+  `POSITION_UNAVAILABLE` (code 2). Stopping a page or navigating away ends its watches.
+
 See the [tutorial](/build/manual/tutorial/) for an end-to-end walkthrough and
 [Raven](https://github.com/freenet/raven) (a decentralized microblogging app) for a complete
 TypeScript + Vite reference.
