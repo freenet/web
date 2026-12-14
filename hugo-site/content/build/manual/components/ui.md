@@ -121,31 +121,40 @@ Content Security Policy:
 
 ### Location (geolocation)
 
-From Freenet 0.2.178, an app can use the standard `navigator.geolocation` API
-(`getCurrentPosition`, `watchPosition`, `clearWatch`) with no changes. The sandboxed iframe cannot
-use geolocation itself, so the node injects a small script that passes these calls to the Freenet
-page around your app. That page asks the user for permission, then reads the location and passes
-it back.
+From Freenet 0.2.178, an app can use the standard `navigator.geolocation` API (`getCurrentPosition`,
+`watchPosition`, `clearWatch`) with no changes. The sandboxed iframe cannot use geolocation itself,
+so the node injects a small script that passes these calls to the Freenet page around your app. That
+page asks the user for permission, then reads the location and passes it back.
 
 What users see and what your app gets:
 
-- The first request shows a bar from Freenet, outside your app, naming your app by its contract
-  key: **Allow once**, **Always allow this app** or **Deny**. The browser may then ask for its own
-  permission as well.
-- Permission is per app. An app that has been allowed does not make other apps allowed, even
-  though they are all served from the same node address.
-- Until the user answers, your callbacks are not called. After **Deny**, every request in that tab
-  fails at once with `PERMISSION_DENIED` (code 1) and the bar is not shown again until the page is
-  reloaded. Handle the error callback.
-- "Always" is remembered by the browser for that node. Users can revoke it on the node's **Apps
-  and permissions** page (`/permission/apps`); a watch running at that moment ends with
-  `PERMISSION_DENIED`. On a hosted node (for example web.freenet.org), only **Allow once** and
-  **Deny** are offered.
-- Positions are plain objects with the usual `coords` fields and `timestamp`. `instanceof
-  GeolocationPosition` is false, and `navigator.permissions.query({name: 'geolocation'})` does not
-  report the Freenet permission. Do not rely on either.
-- A tab can have at most 8 watches and 4 one-off requests running at once; extra requests fail with
-  `POSITION_UNAVAILABLE` (code 2). Stopping a page or navigating away ends its watches.
+- The first request shows a bar from Freenet, outside your app, naming your app by its contract key:
+  **Allow while this tab is open**, **Always allow this app** or **Deny**. The browser may then ask
+  for its own permission for the node as well.
+- Permission is per app. An app that has been allowed does not make other apps allowed, even though
+  they are all served from the same node address.
+- Until the user answers, your callbacks are not called. After **Deny**, requests fail at once with
+  `PERMISSION_DENIED` (code 1) and the bar is not shown again for 24 hours, including after a
+  reload. Handle the error callback. An app that removes the bar three times once it could be
+  clicked (by navigating or calling `clearWatch` before the user answers) gets
+  `POSITION_UNAVAILABLE` (code 2) on that page until the user answers.
+- "Always" and a Deny are remembered by the browser for that node. Users can revoke "Always" or
+  clear a Deny on the node's **Apps and permissions** page (`/permission/apps`); a watch running
+  when "Always" is revoked ends with `PERMISSION_DENIED`. On a hosted node (for example
+  web.freenet.org) or a custom domain, only **Allow while this tab is open** and **Deny** are
+  offered, and a Deny lasts one hour.
+- `navigator.permissions.query({name: 'geolocation'})` reports this app's state (`granted`, `denied`
+  or `prompt`). The status object it returns does not fire `change` events.
+- Positions are plain objects with the usual `coords` fields and `timestamp`;
+  `instanceof GeolocationPosition` is false.
+- Call geolocation from your app's scripts or a user action, not from a script in `<head>` that runs
+  while the page is loading: such a script runs before Freenet's script and gets the browser's
+  refusal.
+- The node must be reached over https or on `localhost`. On a plain http address requests fail with
+  `POSITION_UNAVAILABLE` (code 2).
+- A tab can have at most 8 watches and 16 one-off requests running at once; extra requests fail with
+  `POSITION_UNAVAILABLE`. A one-off request is given up after 10 minutes. Stopping a page or
+  navigating away ends its watches.
 
 See the [tutorial](/build/manual/tutorial/) for an end-to-end walkthrough and
 [Raven](https://github.com/freenet/raven) (a decentralized microblogging app) for a complete
