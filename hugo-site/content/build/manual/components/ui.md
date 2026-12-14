@@ -135,9 +135,9 @@ What users see and what your app gets:
   they are all served from the same node address.
 - Until the user answers, your callbacks are not called. After **Deny**, requests fail at once with
   `PERMISSION_DENIED` (code 1) and the bar is not shown again for 24 hours, including after a
-  reload. Handle the error callback. An app that removes the bar three times once it could be
-  clicked (by navigating or calling `clearWatch` before the user answers) gets
-  `POSITION_UNAVAILABLE` (code 2) on that page until the user answers.
+  reload. Handle the error callback. An app that keeps removing the bar before the user answers (by
+  navigating or calling `clearWatch`) gets `POSITION_UNAVAILABLE` (code 2) on that page for a while,
+  without a bar.
 - "Always" and a Deny are remembered by the browser for that node. Users can revoke "Always" or
   clear a Deny on the node's **Apps and permissions** page (`/permission/apps`); a watch running
   when "Always" is revoked ends with `PERMISSION_DENIED`. On a hosted node (for example
