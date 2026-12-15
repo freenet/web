@@ -20,9 +20,10 @@ live with us until you install.
 
 - **Auto-updates:** your peer updates as the network evolves; older versions stop working over
   time.
-- **Telemetry:** your peer reports diagnostic data to help debug the network, including peer
-  activity and general system info such as your OS. See
-  [how to turn it off](/configuration/#turn-off-telemetry).
+- **Telemetry:** off by default. You can opt in during installation, in your peer's dashboard, or
+  in `config.toml` to share diagnostic data with the public dashboard at
+  [telemetry.freenet.org](https://telemetry.freenet.org/). See
+  [telemetry settings](/configuration/#telemetry).
 - Do not use alpha builds for anything sensitive yet. {{< /alert >}}
 
 ## Step 1: Install Freenet to enter the room

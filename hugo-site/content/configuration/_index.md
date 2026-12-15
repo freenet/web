@@ -47,7 +47,7 @@ Edit that file, then restart the peer.
   a misspelled setting name is dropped without an error.
 - **If the peer refuses to start**, rename `config.toml` to `config.toml.bak` and restart. Freenet
   writes a fresh one with default settings. Contracts and keys in the default folders are kept, but
-  any settings you had changed (including a telemetry opt-out or custom folders) need to be applied
+  any settings you had changed (including a telemetry preference or custom folders) need to be applied
   again from the backup.
 
 Restart the peer after editing:
@@ -61,28 +61,35 @@ Most settings also exist as command-line flags if you run `freenet network` your
 `freenet network --help`. The background service set up by the installer passes no flags, so use
 the dashboard or `config.toml` for it.
 
-## Turn off telemetry
+## Telemetry {#telemetry}
 
-Unless you turn it off, your peer sends diagnostic telemetry to the Freenet project's dashboard.
-`freenet network --help` describes it as covering operation timing and network topology, and says
-contract content is never included. To turn it off, put this line in `config.toml` with the other
-top-level settings, above the first `[section]` header if the file has one:
+<a id="turn-off-telemetry"></a>
 
-```toml
-telemetry-enabled = false
-```
+Node telemetry is **off by default**. If you choose to opt in, your peer sends its public IP
+address and port, public key, peer connections, contract keys, OS/architecture, version, and
+operation timings over HTTPS to the public dashboard at
+[telemetry.freenet.org](https://telemetry.freenet.org/). Contract content is never sent.
 
-If the file already has a `telemetry-enabled` line (older configs contain
-`telemetry-enabled = true`), change `true` to `false` instead of adding a second line. A duplicate
-stops the peer from starting.
+You can change telemetry at any time:
 
-Then restart the peer (see above). A `false` in `config.toml` turns telemetry off. After the restart
-the peer's log contains the line `Telemetry reporting is disabled`.
+- **Node dashboard:** open your local dashboard (`http://127.0.0.1:7509/`), go to the
+  **Diagnostics** tab, toggle telemetry on or off, and restart your peer (the card shows when a
+  restart is pending).
+- **Config file (`config.toml`):** add or update `telemetry-enabled` with the other top-level
+  settings (above the first `[section]` header if the file has one), then restart your peer:
 
-If you start a node yourself with `freenet network` instead of using the service, setting the
-environment variable `FREENET_TELEMETRY_ENABLED=false` also turns it off, and the node saves that
-setting to `config.toml`, so it stays off on later starts. The command-line flag
-`--telemetry-enabled` has no `false` form, so it cannot turn telemetry off.
+  ```toml
+  telemetry-enabled = true   # or false to turn it off
+  ```
+
+  If `config.toml` already has a `telemetry-enabled` line, edit it instead of adding a second line.
+  A duplicate stops the peer from starting. After restarting, the peer logs either
+  `Telemetry reporting enabled` or `Telemetry reporting is off`.
+
+- **Command line / environment (manual runs):** pass `--telemetry-enabled` or
+  `--telemetry-enabled=false`, or set `FREENET_TELEMETRY_ENABLED=true` / `false`. Passing `false`
+  is saved to `config.toml`; passing `true` turns telemetry on for that run without replacing a
+  saved `telemetry-enabled = false`.
 
 ## Resource limits
 
