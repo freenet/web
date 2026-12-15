@@ -73,21 +73,23 @@ operation timings over HTTPS to the public dashboard at
 You can change telemetry at any time:
 
 - **Node dashboard:** open your local dashboard (`http://127.0.0.1:7509/`), go to the
-  **Diagnostics** tab, toggle telemetry on or off, and restart your peer.
+  **Diagnostics** tab, toggle telemetry on or off, and restart your peer (the card shows when a
+  restart is pending).
 - **Config file (`config.toml`):** add or update `telemetry-enabled` with the other top-level
   settings (above the first `[section]` header if the file has one), then restart your peer:
 
-```toml
-telemetry-enabled = true   # or false to turn it off
-```
+  ```toml
+  telemetry-enabled = true   # or false to turn it off
+  ```
 
-If `config.toml` already has a `telemetry-enabled` line, edit it instead of adding a second line.
-A duplicate stops the peer from starting. After restarting, the peer logs either
-`Telemetry reporting enabled` or `Telemetry reporting is off`.
+  If `config.toml` already has a `telemetry-enabled` line, edit it instead of adding a second line.
+  A duplicate stops the peer from starting. After restarting, the peer logs either
+  `Telemetry reporting enabled` or `Telemetry reporting is off`.
 
 - **Command line / environment (manual runs):** pass `--telemetry-enabled` or
   `--telemetry-enabled=false`, or set `FREENET_TELEMETRY_ENABLED=true` / `false`. Passing `false`
-  is saved to `config.toml`; passing `true` never replaces a saved `telemetry-enabled = false`.
+  is saved to `config.toml`; passing `true` turns telemetry on for that run without replacing a
+  saved `telemetry-enabled = false`.
 
 ## Resource limits
 

@@ -382,17 +382,18 @@ You can limit upload speed from your peer's dashboard. Disk, memory and connecti
 `config.toml`. The [data locations and resource limits](/configuration/) page lists the settings,
 their defaults, and an example for a peer that should stay out of your way.
 
-# What does Freenet send over the internet to Freenet servers? {#what-phones-home}
+# What outbound requests does a Freenet peer make besides peer traffic? {#what-phones-home}
 
 Beyond peer-to-peer traffic with other Freenet nodes, a Freenet peer makes only a small set of
 outbound HTTPS requests:
 
 - **Gateway list fetch (on startup):** downloads the current bootstrap gateway list from
-  `freenet.org` so the peer can join the network. You can pass `--gateway` to specify gateways
-  yourself.
-- **Update check (periodic, when auto-update is enabled):** checks GitHub Releases for newer
-  `freenet` versions and downloads signed release binaries when an update is available. Disable
-  with `--disable-auto-update` (or `disable-auto-update = true` in `config.toml`).
+  `freenet.org` so the peer can join the network. Pass `--skip-load-from-network` together with
+  `--gateway` (or a local `gateways.toml`) on manual runs to skip this fetch.
+- **Update check (periodic, on by default):** checks GitHub Releases for newer `freenet` versions
+  and downloads signed release binaries when an update is available. Manual `freenet network` runs
+  can pass `--disable-auto-update`, though release peers should leave auto-update on so they stay
+  compatible as the network evolves.
 - **Node telemetry (off by default, opt-in only):** only if you opt in during installation, in
   the local dashboard, or via `config.toml` / CLI / environment, the peer sends its public IP
   address and port, public key, peer connections, contract keys, OS/architecture, version, and
@@ -400,7 +401,8 @@ outbound HTTPS requests:
   the public dashboard at [telemetry.freenet.org](https://telemetry.freenet.org/). Contract
   content is never sent. See [telemetry settings](/configuration/#telemetry).
 - **Diagnostic bug reports (only when you run `freenet service report`):** uploads a sanitized
-  log and config bundle only when you explicitly run the command and confirm the upload.
+  log and config bundle only when you explicitly run the command and confirm the upload (or pass
+  `--yes`). See [reporting a bug](/bug/).
 
 # Why does the Freenet project use and mention AI tools? {#why-does-the-freenet-project-use-and-mention-ai-tools}
 
