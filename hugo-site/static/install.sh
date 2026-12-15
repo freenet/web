@@ -22,6 +22,7 @@
 #   FREENET_NO_SERVICE   - Set to 1 to install WITHOUT a service. The node
 #                          will NOT auto-update until you set one up.
 #   FREENET_VERSION      - Specific version to install (default: latest)
+#   FREENET_TELEMETRY_ENABLED - Set to true/false to skip the telemetry prompt
 #
 # NOTE: This file is mirrored at hugo-site/static/install.sh in
 # freenet/web (served from https://freenet.org/install.sh). Keep the
@@ -40,6 +41,17 @@ set -eu
 # in .github/workflows/cross-compile.yml.
 # Assigned unconditionally, never from the environment.
 RELEASE_PUBKEY_HEX="eb2986604e34a3f985279a7e70852f3764d3347fe82074d92b1e4bc6336f8664"
+
+# The same Ed25519 public key in OpenSSH form (the base64 of the
+# "ssh-ed25519" wire blob), used to check SHA256SUMS.txt.sshsig with
+# `ssh-keygen -Y verify` when OpenSSL >= 3.0 is unavailable. It MUST encode the
+# same 32 bytes as RELEASE_PUBKEY_HEX; scripts/test-install-sh.sh decodes it
+# and fails if they drift. The namespace and principal must match
+# scripts/release-sshsig-sign.sh. Assigned unconditionally, never from the
+# environment.
+RELEASE_PUBKEY_SSH_ED25519="AAAAC3NzaC1lZDI1NTE5AAAAIOsphmBONKP5hSeafnCFLzdk0zR/6CB02SseS8Yzb4Zk"
+RELEASE_SSHSIG_NAMESPACE="freenet-release"
+RELEASE_SSHSIG_PRINCIPAL="freenet-release"
 
 # Colors for output (if terminal supports it)
 if [ -t 1 ]; then
@@ -337,6 +349,12 @@ find_openssl_v3() {
         printf '%s\n' "openssl"
         return 0
     fi
+    # RHEL/Rocky/Alma 8 provide OpenSSL 3 as the `openssl3` package (EPEL),
+    # whose binary is `openssl3`, beside a 1.1.1 `openssl`.
+    if has_cmd openssl3 && is_openssl_v3 openssl3; then
+        printf '%s\n' "openssl3"
+        return 0
+    fi
     for candidate in \
         /opt/homebrew/opt/openssl@3/bin/openssl \
         /usr/local/opt/openssl@3/bin/openssl
@@ -388,22 +406,31 @@ write_release_pubkey_der() {
     fi
 }
 
-# Verify detached ed25519 signature over SHA256SUMS.txt.
-# Fails closed if the manifest is missing/empty, if the signature is missing
-# or not exactly 64 bytes, or if OpenSSL >= 3.0 rejects the signature.
-# Only when OpenSSL >= 3.0 is unavailable (e.g. stock macOS with LibreSSL)
-# does this warn clearly and continue with SHA256 checksum verification.
-verify_manifest_signature() {
-    manifest_file=$1
-    sig_file=$2
+# Return 0 if `ssh-keygen` exists and supports `-Y verify` (OpenSSH >= 8.1).
+# OpenSSH 8.0 answers `-Y verify` with "Unsupported operation", and older
+# versions reject `-Y` as an unknown option. If this guesses wrong (reports
+# support that is not there), a working .sshsig fails verification, and that is
+# fatal by design: it cannot be told apart from a bad signature.
+ssh_keygen_supports_verify() {
+    has_cmd ssh-keygen || return 1
+    probe=$(ssh-keygen -Y verify 2>&1 </dev/null || true)
+    case "$probe" in
+        *[Uu]nsupported*|*"illegal option"*|*"unknown option"*|*"invalid option"*)
+            return 1
+            ;;
+    esac
+    return 0
+}
 
-    if [ ! -s "$manifest_file" ]; then
-        error "SHA256SUMS.txt is missing or empty; refusing to install."
-    fi
+# Verify the raw 64-byte Ed25519 signature SHA256SUMS.txt.sig with OpenSSL >= 3.0.
+verify_manifest_signature_openssl() {
+    ossl=$1
+    manifest_file=$2
+    sig_file=$3
+
     if [ ! -f "$sig_file" ]; then
         error "SHA256SUMS.txt.sig is missing; refusing to install an unverified release."
     fi
-
     sig_size=$(wc -c < "$sig_file" | tr -d '[:space:]')
     case "$sig_size" in
         ''|*[!0-9]*)
@@ -412,13 +439,6 @@ verify_manifest_signature() {
     esac
     if [ "$sig_size" -ne 64 ]; then
         error "SHA256SUMS.txt.sig has invalid length (${sig_size} bytes, expected 64); refusing to install."
-    fi
-
-    ossl=$(find_openssl_v3 || true)
-    if [ -z "$ossl" ]; then
-        warn "OpenSSL >= 3.0 not found; skipping ed25519 signature verification of SHA256SUMS.txt."
-        warn "Install OpenSSL 3 (e.g. 'brew install openssl@3' on macOS) to verify release signatures."
-        return 0
     fi
 
     key_dir=$(mktemp -d)
@@ -436,6 +456,92 @@ verify_manifest_signature() {
         rm -rf "$key_dir"
         error "Release signature verification failed for SHA256SUMS.txt. The release may be corrupted or tampered with; refusing to install."
     fi
+}
+
+# Verify the OpenSSH signature SHA256SUMS.txt.sshsig with `ssh-keygen -Y verify`
+# against the pinned release key, namespace and principal.
+verify_manifest_signature_sshsig() {
+    manifest_file=$1
+    sshsig_file=$2
+
+    if [ -z "$sshsig_file" ] || [ ! -e "$sshsig_file" ]; then
+        warn_unverified "OpenSSL >= 3.0 was not found, and SHA256SUMS.txt.sshsig is not published for this release, so ssh-keygen cannot verify it either."
+        return 0
+    fi
+
+    key_dir=$(mktemp -d)
+    allowed="$key_dir/allowed_signers"
+    printf '%s namespaces="%s" ssh-ed25519 %s\n' \
+        "$RELEASE_SSHSIG_PRINCIPAL" "$RELEASE_SSHSIG_NAMESPACE" "$RELEASE_PUBKEY_SSH_ED25519" > "$allowed"
+
+    if ssh-keygen -Y verify -f "$allowed" -I "$RELEASE_SSHSIG_PRINCIPAL" \
+        -n "$RELEASE_SSHSIG_NAMESPACE" -s "$sshsig_file" < "$manifest_file" >/dev/null 2>&1; then
+        rm -rf "$key_dir"
+        info "Verified SHA256SUMS.txt.sshsig with ssh-keygen (OpenSSL >= 3.0 not found)."
+        info "Release manifest signature verified."
+    else
+        rm -rf "$key_dir"
+        error "Release signature verification failed for SHA256SUMS.txt (checked SHA256SUMS.txt.sshsig with ssh-keygen). The release may be corrupted or tampered with; refusing to install."
+    fi
+}
+
+# Where to get a verifier, by platform. Debian 10 and Ubuntu 18.04 ship
+# neither OpenSSL 3 nor OpenSSH 8.1; they need a newer OS or a newer container.
+VERIFIER_INSTALL_HINT="Install a verifier: OpenSSL 3 (macOS: 'brew install openssl@3'; RHEL/Rocky/Alma 8: 'dnf install openssl3' from EPEL, which provides the 'openssl3' binary; Amazon Linux 2 has no openssl3 package, so use OpenSSH >= 8.1 or Amazon Linux 2023; Debian 12+ and Ubuntu 22.04+: the 'openssl' package) or OpenSSH >= 8.1 for 'ssh-keygen -Y verify' (Debian 11+ and Ubuntu 20.04+: the 'openssh-client' package), then re-run. Debian 10 and Ubuntu 18.04 have neither; use a newer OS."
+
+# The install continues, but the release signature was NOT checked. Say so
+# plainly, and say how to get a verifier. $1 = why nothing could verify.
+warn_unverified() {
+    warn "!!! The release signature was NOT verified !!!"
+    warn "$1"
+    warn "The downloaded files are checked only against a checksum list that is itself"
+    warn "unauthenticated, so anyone able to alter the download can make this install"
+    warn "run their code. Continuing without verification."
+    warn "$VERIFIER_INSTALL_HINT"
+}
+
+# Verify the release signature over SHA256SUMS.txt.
+#   1. OpenSSL >= 3.0 present and a SHA256SUMS.txt.sig present: verify the raw
+#      Ed25519 signature. A malformed, empty or wrong one is fatal. A missing
+#      one continues with step 2 (then 3), as if OpenSSL were absent.
+#   2. Otherwise, `ssh-keygen -Y verify` available (OpenSSH >= 8.1, e.g. stock
+#      macOS, or Linux distributions still on OpenSSL 1.1.1): verify
+#      SHA256SUMS.txt.sshsig, the same key's OpenSSH signature. A signature
+#      that is published but does not verify is fatal.
+#   3. Otherwise (no verifier, or a release that does not publish a .sshsig):
+#      warn loudly (warn_unverified) and continue with SHA256 checksum
+#      verification. This never refuses an install for lack of a verifier.
+#   $1 = SHA256SUMS.txt, $2 = SHA256SUMS.txt.sig, $3 = SHA256SUMS.txt.sshsig
+#   ($3 may be empty or a missing file when the release does not publish one).
+verify_manifest_signature() {
+    manifest_file=$1
+    sig_file=$2
+    sshsig_file=${3:-}
+
+    if [ ! -s "$manifest_file" ]; then
+        error "SHA256SUMS.txt is missing or empty; refusing to install."
+    fi
+
+    ossl=$(find_openssl_v3 || true)
+    # A raw .sig that is there is checked, and a bad one is fatal. One that is
+    # missing (the release does not publish it, or it could not be downloaded)
+    # is not a bad signature: fall through to the other verifier.
+    if [ -n "$ossl" ] && [ -f "$sig_file" ]; then
+        verify_manifest_signature_openssl "$ossl" "$manifest_file" "$sig_file"
+        return 0
+    fi
+
+    if ssh_keygen_supports_verify; then
+        verify_manifest_signature_sshsig "$manifest_file" "$sshsig_file"
+        return 0
+    fi
+
+    if [ -n "$ossl" ]; then
+        warn_unverified "SHA256SUMS.txt.sig is not available, and ssh-keygen with '-Y verify' (OpenSSH >= 8.1) was not found."
+    else
+        warn_unverified "Neither OpenSSL >= 3.0 nor ssh-keygen with '-Y verify' (OpenSSH >= 8.1) was found."
+    fi
+    return 0
 }
 
 # Extract a strict-semver version string from a GitHub release tag URL
@@ -975,6 +1081,61 @@ print_closing_hints() {
 #   $2 = interactive ("1"/"0")
 #   $3 = system_was_active ("1"/"0", optional, defaults to "0")
 #   $4 = user_was_active   ("1"/"0", optional, defaults to "0")
+save_telemetry_preference() {
+    bin=$1
+    enabled=$2
+    if is_root && [ -n "${SUDO_USER:-}" ]; then
+        sudo -u "$SUDO_USER" "$bin" set-telemetry-preference --enabled="$enabled" || true
+    else
+        "$bin" set-telemetry-preference --enabled="$enabled" || true
+    fi
+}
+
+configure_telemetry() {
+    bin=$1
+    src=$2
+
+    if [ -n "${FREENET_TELEMETRY_ENABLED:-}" ]; then
+        case "$FREENET_TELEMETRY_ENABLED" in
+            true|TRUE|1|yes|YES)
+                save_telemetry_preference "$bin" true
+                info "Telemetry enabled (FREENET_TELEMETRY_ENABLED=$FREENET_TELEMETRY_ENABLED)."
+                ;;
+            *)
+                save_telemetry_preference "$bin" false
+                info "Telemetry kept off (FREENET_TELEMETRY_ENABLED=$FREENET_TELEMETRY_ENABLED)."
+                ;;
+        esac
+        return
+    fi
+
+    if [ -z "$src" ]; then
+        info "Telemetry is off by default. You can turn it on anytime in the node dashboard or config.toml."
+        return
+    fi
+
+    echo ""
+    echo "Freenet can send node telemetry to the public dashboard at https://telemetry.freenet.org to help improve the network."
+    echo "This includes your node's public IP address and port, public key, peer connections, contract keys, OS/architecture, version, and operation timings. Contract content is never sent."
+    printf "Share node telemetry? [y/N] "
+    tel_response=""
+    if [ "$src" = "tty" ]; then
+        read -r tel_response </dev/tty || tel_response=""
+    else
+        read -r tel_response || tel_response=""
+    fi
+    case "$tel_response" in
+        [yY]|[yY][eE][sS])
+            save_telemetry_preference "$bin" true
+            info "Telemetry enabled. You can change this anytime in the node dashboard or config.toml."
+            ;;
+        *)
+            save_telemetry_preference "$bin" false
+            info "Telemetry kept off. You can turn it on anytime in the node dashboard or config.toml."
+            ;;
+    esac
+}
+
 setup_service() {
     bin=$1
     interactive=$2
@@ -1316,10 +1477,21 @@ main() {
 
     info "Downloading release signature..."
     sig_url="https://github.com/freenet/freenet-core/releases/download/v${version}/SHA256SUMS.txt.sig"
-    if ! download "$sig_url" "$tmp_dir/SHA256SUMS.txt.sig"; then
-        error "Failed to download SHA256SUMS.txt.sig for version $version; refusing to install an unverified release."
+    # A signature that cannot be downloaded is not a bad signature: the
+    # verifier below warns and carries on. Only one that is present and does
+    # not verify stops the install.
+    if ! try_download "$sig_url" "$tmp_dir/SHA256SUMS.txt.sig"; then
+        rm -f "$tmp_dir/SHA256SUMS.txt.sig"
+        warn "Could not download SHA256SUMS.txt.sig for version $version."
     fi
-    verify_manifest_signature "$tmp_dir/SHA256SUMS.txt" "$tmp_dir/SHA256SUMS.txt.sig"
+    # The OpenSSH signature is used only when OpenSSL >= 3.0 is unavailable.
+    # Releases before it was introduced do not publish it; a missing file is
+    # handled by verify_manifest_signature.
+    sshsig_url="https://github.com/freenet/freenet-core/releases/download/v${version}/SHA256SUMS.txt.sshsig"
+    if ! try_download "$sshsig_url" "$tmp_dir/SHA256SUMS.txt.sshsig"; then
+        rm -f "$tmp_dir/SHA256SUMS.txt.sshsig"
+    fi
+    verify_manifest_signature "$tmp_dir/SHA256SUMS.txt" "$tmp_dir/SHA256SUMS.txt.sig" "$tmp_dir/SHA256SUMS.txt.sshsig"
 
     # Download freenet (try musl first, fall back to gnu for older releases)
     info "Downloading freenet..."
@@ -1461,37 +1633,41 @@ main() {
     #
     # `read -r response || response=""` keeps EOF (e.g. Ctrl-D, closed stdin)
     # from aborting the script under `set -eu`.
+    # answer_src: where to read y/n answers from ("tty", "stdin", or ""
+    # for none). has_tty: whether a real terminal exists, used to decide
+    # whether an interactive sudo password prompt is possible.
+    answer_src=""
+    has_tty=0
+    case "${0##*/}" in
+        sh|bash|dash|ash|zsh|ksh|mksh|pdksh|yash|busybox|-sh|-bash|-dash|-ash|-zsh|-ksh|-mksh|-yash)
+            # `curl | sh` form: the script source is on stdin, so the only
+            # place an answer can come from is the controlling terminal.
+            if { true </dev/tty; } 2>/dev/null; then
+                answer_src="tty"
+                has_tty=1
+            fi
+            ;;
+        *)
+            # Script ran as a file: stdin carries the answer (a terminal OR
+            # a pipe), preserving automation like
+            # `printf 'n\n' | sh install.sh`. An empty/EOF read keeps the
+            # supervised default.
+            answer_src="stdin"
+            if [ -t 0 ]; then
+                has_tty=1
+            fi
+            ;;
+    esac
+
+    # Ask about node telemetry before starting the service so the first boot
+    # picks up the user's choice (#6516).
+    configure_telemetry "$install_dir/freenet" "$answer_src"
+
     if [ "${FREENET_NO_SERVICE:-0}" = "1" ]; then
         info "FREENET_NO_SERVICE is set: installing without a service."
         warn_unsupervised "$install_dir/freenet"
     else
         echo ""
-        # answer_src: where to read the y/n answer from ("tty", "stdin", or ""
-        # for none). has_tty: whether a real terminal exists, used to decide
-        # whether an interactive sudo password prompt is possible.
-        answer_src=""
-        has_tty=0
-        case "${0##*/}" in
-            sh|bash|dash|ash|zsh|ksh|mksh|pdksh|yash|busybox|-sh|-bash|-dash|-ash|-zsh|-ksh|-mksh|-yash)
-                # `curl | sh` form: the script source is on stdin, so the only
-                # place an answer can come from is the controlling terminal.
-                if { true </dev/tty; } 2>/dev/null; then
-                    answer_src="tty"
-                    has_tty=1
-                fi
-                ;;
-            *)
-                # Script ran as a file: stdin carries the answer (a terminal OR
-                # a pipe), preserving automation like
-                # `printf 'n\n' | sh install.sh`. An empty/EOF read keeps the
-                # supervised default.
-                answer_src="stdin"
-                if [ -t 0 ]; then
-                    has_tty=1
-                fi
-                ;;
-        esac
-
         decline=0
         if [ -n "$answer_src" ]; then
             # Default is YES (supervision) - note the [Y/n].
