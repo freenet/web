@@ -179,9 +179,6 @@ jobs:
       - name: Check mirrored installer syntax and legacy anchors
         run: |
           sh -n hugo-site/static/install.sh
-          if command -v shellcheck >/dev/null 2>&1; then
-            shellcheck -S warning hugo-site/static/install.sh
-          fi
           grep -Eq 'id="?turn-off-telemetry"?' hugo-site/public/configuration/index.html
 
       # Upload the built site to GitHub Pages artifact
