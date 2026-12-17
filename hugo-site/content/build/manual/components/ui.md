@@ -119,6 +119,43 @@ Content Security Policy:
 - Prefer vendoring third-party CSS/JS locally (copy into `public/`); the gateway applies a Content
   Security Policy, so verify any remote origins (such as a font CDN) against a real gateway.
 
+### Location (geolocation)
+
+From Freenet 0.2.178, an app can use the standard `navigator.geolocation` API (`getCurrentPosition`,
+`watchPosition`, `clearWatch`) with no changes. The sandboxed iframe cannot use geolocation itself,
+so the node injects a small script that passes these calls to the Freenet page around your app. That
+page asks the user for permission, then reads the location and passes it back.
+
+What users see and what your app gets:
+
+- The first request shows a bar from Freenet, outside your app, naming your app by its contract key:
+  **Allow while this tab is open**, **Always allow this app** or **Deny**. The browser may then ask
+  for its own permission for the node as well.
+- Permission is per app. An app that has been allowed does not make other apps allowed, even though
+  they are all served from the same node address.
+- Until the user answers, your callbacks are not called. After **Deny**, requests fail at once with
+  `PERMISSION_DENIED` (code 1) and the bar is not shown again for 24 hours, including after a
+  reload. Handle the error callback. An app that keeps removing the bar before the user answers (by
+  navigating or calling `clearWatch`) gets `POSITION_UNAVAILABLE` (code 2) on that page for a while,
+  without a bar.
+- "Always" and a Deny are remembered by the browser for that node. Users can revoke "Always" or
+  clear a Deny on the node's **Apps and permissions** page (`/permission/apps`); a watch running
+  when "Always" is revoked ends with `PERMISSION_DENIED`. On a hosted node (for example
+  web.freenet.org) or a custom domain, only **Allow while this tab is open** and **Deny** are
+  offered, and a Deny lasts one hour.
+- `navigator.permissions.query({name: 'geolocation'})` reports this app's state (`granted`, `denied`
+  or `prompt`). The status object it returns does not fire `change` events.
+- Positions are plain objects with the usual `coords` fields and `timestamp`;
+  `instanceof GeolocationPosition` is false.
+- Call geolocation from your app's scripts or a user action, not from a script in `<head>` that runs
+  while the page is loading: such a script runs before Freenet's script and gets the browser's
+  refusal.
+- The node must be reached over https or on `localhost`. On a plain http address requests fail with
+  `POSITION_UNAVAILABLE` (code 2).
+- A tab can have at most 8 watches and 16 one-off requests running at once; extra requests fail with
+  `POSITION_UNAVAILABLE`. A one-off request is given up after 10 minutes. Stopping a page or
+  navigating away ends its watches.
+
 See the [tutorial](/build/manual/tutorial/) for an end-to-end walkthrough and
 [Raven](https://github.com/freenet/raven) (a decentralized microblogging app) for a complete
 TypeScript + Vite reference.

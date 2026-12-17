@@ -207,6 +207,9 @@ Sites are served through a Freenet gateway inside a sandboxed iframe. Here's wha
 - Small to medium sites -- the archive is compressed with xz. The node enforces a hard limit of
   50MB, but for the sake of visitors and the network you should aim far lower -- see
   [Keep your site small](#2-publish-your-website) above (500KB target, 3MB practical maximum)
+- The visitor's location through the standard `navigator.geolocation` API (from v0.2.178). Freenet
+  asks the visitor first, separately for each site; see
+  [Location](/build/manual/components/ui/#location-geolocation).
 
 **Won't work:**
 - **Traditional server-side logic** -- the website contract serves static files only. For dynamic
