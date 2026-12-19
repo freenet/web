@@ -354,9 +354,10 @@ your data, config, cache, and logs. Pass `--purge` to skip the confirmation, or 
 preserve all of them.
 
 On Linux, if `/etc/systemd/system/freenet.service` exists, the installer set up a system-wide
-service (it does this whenever it can use `sudo`), and you need `sudo ~/.local/bin/freenet uninstall`
-instead. Give the full path, because `~/.local/bin` is not on `sudo`'s PATH. Otherwise do not use
-`sudo`: it would act on root's files instead of yours. See the [uninstall guide](/uninstall/).
+service (it does this whenever it can use `sudo`), and you need
+`sudo ~/.local/bin/freenet uninstall --system` instead. Give the full path, because `~/.local/bin` is
+not on `sudo`'s PATH. Otherwise do not use `sudo`: it would act on root's files instead of yours.
+See the [uninstall guide](/uninstall/).
 
 If the `freenet` binary isn't on your PATH, invoke it by full path:
 `~/.local/bin/freenet uninstall`.

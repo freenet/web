@@ -73,9 +73,11 @@ Either command stops the service, removes the binaries, and (with confirmation) 
 **Check which kind of service you have first.** When the installer can use `sudo`, it sets up a
 system-wide service, and removing that needs `sudo`. Run `ls /etc/systemd/system/freenet.service`:
 
-- **The file exists** (a system-wide service): run `sudo ~/.local/bin/freenet uninstall`. Give the
-  full path, because `~/.local/bin` is not on `sudo`'s PATH. Without `sudo`, the command stops with
-  `Failed to remove service file` and `Permission denied`.
+- **The file exists** (a system-wide service): run `sudo ~/.local/bin/freenet uninstall --system`.
+  Give the full path, because `~/.local/bin` is not on `sudo`'s PATH, and keep `--system` so the
+  data that gets deleted is yours rather than root's. Without `sudo`, the command may ask for a
+  password to stop the service and then stops with `Failed to remove service file` and
+  `Permission denied`. The `uninstall.sh` fallback does not remove a system-wide service either.
 - **No such file** (a user service, or no service): run `freenet uninstall` without `sudo`. Under
   `sudo` it would act on root's files instead of yours.
 
@@ -92,14 +94,18 @@ If the binary is missing or broken, remove everything by hand:
 systemctl --user disable --now freenet.service 2>/dev/null
 rm -f ~/.config/systemd/user/freenet.service ~/.config/systemd/user/freenet.service.hash
 
-# Stop and remove the system-wide service (if installed)
-sudo systemctl disable --now freenet.service 2>/dev/null
-sudo rm -f /etc/systemd/system/freenet.service && sudo systemctl daemon-reload
-
 # Remove binaries
 rm -f ~/.local/bin/freenet ~/.local/bin/fdev
 
 # Remove data, config, cache, and logs
 rm -rf ~/.local/share/freenet ~/.config/freenet \
        ~/.cache/freenet ~/.local/state/freenet
+```
+
+If `/etc/systemd/system/freenet.service` exists, also remove the system-wide service:
+
+```bash
+sudo systemctl disable --now freenet.service
+sudo rm -f /etc/systemd/system/freenet.service /etc/systemd/system/freenet.service.hash
+sudo systemctl daemon-reload
 ```
