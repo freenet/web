@@ -78,7 +78,7 @@ The previous and current versions of Freenet have several key differences:
 
 - Programming Language: Unlike the previous version, which was developed in Java, the current
   Freenet is implemented in Rust. This allows for better efficiency and integration into a wide
-  variety of platforms (Windows, Mac, Android, MacOS, etc).
+  variety of platforms (Windows, macOS, Linux, etc).
 
 - Transparency: The current version is a drop-in replacement for the world wide web and is just as
   easy to use.
@@ -151,9 +151,9 @@ With Freenet, you can:
 - Obtain apps through Freenet.
 - Use apps entirely on Freenet.
 
-Additionally, you don't have to use Freenet through a browser. The "Freenet core" is small (<10MB)
-and can be easily embedded in other software, which can then communicate with the Freenet core over
-an HTTP/WebSocket API.
+Additionally, you don't have to use Freenet through a browser. The "Freenet core" is a single
+self-contained binary that can be embedded in other software, which can then communicate with the
+Freenet core over an HTTP/WebSocket API.
 
 In contrast, most other systems function more like toolkits for building decentralized apps, akin to
 providing a crankshaft rather than a complete car. Developers use them to integrate peer-to-peer
@@ -353,10 +353,10 @@ This stops the service, removes the `freenet` and `fdev` binaries, and (with con
 your data, config, cache, and logs. Pass `--purge` to skip the confirmation, or `--keep-data` to
 preserve all of them.
 
-**Do not run `sudo freenet uninstall`** if you installed with the `curl | sh` one-liner. The
-installer puts the binary in `~/.local/bin`, which is not on `sudo`'s default PATH, so the command
-fails with `command not found` and your install is left untouched. Only use `sudo` if you originally
-installed with `--system`.
+On Linux, if `/etc/systemd/system/freenet.service` exists, the installer set up a system-wide
+service (it does this whenever it can use `sudo`), and you need `sudo ~/.local/bin/freenet uninstall`
+instead. Give the full path, because `~/.local/bin` is not on `sudo`'s PATH. Otherwise do not use
+`sudo`: it would act on root's files instead of yours. See the [uninstall guide](/uninstall/).
 
 If the `freenet` binary isn't on your PATH, invoke it by full path:
 `~/.local/bin/freenet uninstall`.

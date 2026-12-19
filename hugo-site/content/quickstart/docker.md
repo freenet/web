@@ -2,6 +2,9 @@
 title: "Run Freenet in Docker"
 date: 2025-01-01
 draft: false
+aliases:
+  - /build/manual/docker/
+  - /resources/manual/docker/
 ---
 
 Freenet publishes an official container image for every release. It is built for
