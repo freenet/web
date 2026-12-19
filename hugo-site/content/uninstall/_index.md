@@ -70,7 +70,16 @@ curl -fsSL https://freenet.org/uninstall.sh | sh  # fallback
 
 Either command stops the service, removes the binaries, and (with confirmation) deletes your data, config, cache, and logs. Pass `--purge` to skip the confirmation, or `--keep-data` to preserve those files. The second form is useful when the installed `freenet` binary is missing, broken, or not on your PATH.
 
-**Do not run `sudo freenet uninstall`** for a normal `curl | sh` install. The installer puts the binary in `~/.local/bin`, which is not on `sudo`'s default PATH, so `sudo freenet uninstall` fails with `command not found` and your install is left untouched. Only use `sudo` if you originally installed with `--system` (the unit file lives at `/etc/systemd/system/freenet.service`).
+**Check which kind of service you have first.** When the installer can use `sudo`, it sets up a
+system-wide service, and removing that needs `sudo`. Run `ls /etc/systemd/system/freenet.service`:
+
+- **The file exists** (a system-wide service): run `sudo ~/.local/bin/freenet uninstall --system`.
+  Give the full path, because `~/.local/bin` is not on `sudo`'s PATH, and keep `--system` so the
+  data that gets deleted is yours rather than root's. Without `sudo`, the command may ask for a
+  password to stop the service and then stops with `Failed to remove service file` and
+  `Permission denied`. The `uninstall.sh` fallback does not remove a system-wide service either.
+- **No such file** (a user service, or no service): run `freenet uninstall` without `sudo`. Under
+  `sudo` it would act on root's files instead of yours.
 
 If `freenet` isn't on your PATH, call it by full path: `~/.local/bin/freenet uninstall`.
 
@@ -80,10 +89,20 @@ If `freenet` isn't on your PATH, call it by full path: `~/.local/bin/freenet uni
 
 If the binary is missing or broken, remove everything by hand:
 
+First, if `/etc/systemd/system/freenet.service` exists, stop and remove the system-wide service:
+
+```bash
+sudo systemctl disable --now freenet.service
+sudo rm -f /etc/systemd/system/freenet.service /etc/systemd/system/freenet.service.hash
+sudo systemctl daemon-reload
+```
+
+Then remove the rest:
+
 ```bash
 # Stop and remove the user service (if installed)
 systemctl --user disable --now freenet.service 2>/dev/null
-rm -f ~/.config/systemd/user/freenet.service
+rm -f ~/.config/systemd/user/freenet.service ~/.config/systemd/user/freenet.service.hash
 
 # Remove binaries
 rm -f ~/.local/bin/freenet ~/.local/bin/fdev
