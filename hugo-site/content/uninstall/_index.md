@@ -89,6 +89,16 @@ If `freenet` isn't on your PATH, call it by full path: `~/.local/bin/freenet uni
 
 If the binary is missing or broken, remove everything by hand:
 
+First, if `/etc/systemd/system/freenet.service` exists, stop and remove the system-wide service:
+
+```bash
+sudo systemctl disable --now freenet.service
+sudo rm -f /etc/systemd/system/freenet.service /etc/systemd/system/freenet.service.hash
+sudo systemctl daemon-reload
+```
+
+Then remove the rest:
+
 ```bash
 # Stop and remove the user service (if installed)
 systemctl --user disable --now freenet.service 2>/dev/null
@@ -100,12 +110,4 @@ rm -f ~/.local/bin/freenet ~/.local/bin/fdev
 # Remove data, config, cache, and logs
 rm -rf ~/.local/share/freenet ~/.config/freenet \
        ~/.cache/freenet ~/.local/state/freenet
-```
-
-If `/etc/systemd/system/freenet.service` exists, also remove the system-wide service:
-
-```bash
-sudo systemctl disable --now freenet.service
-sudo rm -f /etc/systemd/system/freenet.service /etc/systemd/system/freenet.service.hash
-sudo systemctl daemon-reload
 ```
