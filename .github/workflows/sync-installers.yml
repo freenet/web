@@ -1,0 +1,52 @@
+name: Sync installers
+
+# freenet.org serves install.sh, install.ps1 and uninstall.sh as deploy.yml
+# copies them from the latest freenet-core release tag at build time. A new
+# freenet-core release does not push to this repo, so this job checks every
+# six hours whether the live files still match the latest release and, if
+# not, redeploys the site. GITHUB_TOKEN may start a workflow_dispatch run
+# (it cannot trigger push or pull_request workflows), so no PAT is needed.
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: sync-installers
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compare freenet.org with the latest freenet-core release
+        id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          rel=$(mktemp -d)
+          live=$(mktemp -d)
+          sh scripts/sync-installers.sh "$rel"
+          stale=0
+          for f in install.sh install.ps1 uninstall.sh; do
+            if ! curl -fsSL --retry 3 -o "$live/$f" "https://freenet.org/$f" ||
+              ! cmp -s "$live/$f" "$rel/$f"; then
+              echo "freenet.org/$f does not match the latest freenet-core release"
+              stale=1
+            fi
+          done
+          echo "stale=$stale" >>"$GITHUB_OUTPUT"
+
+      - name: Redeploy freenet.org
+        if: steps.compare.outputs.stale == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy.yml --ref main --repo "$GITHUB_REPOSITORY"
