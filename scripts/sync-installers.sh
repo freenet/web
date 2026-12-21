@@ -11,10 +11,16 @@
 #
 # The latest release is the highest vX.Y.Z (compared as numbers, so v0.2.10
 # beats v0.2.9) among published releases that are neither drafts nor
-# prereleases. The copy is all or nothing: every file is downloaded and
-# checked first, and on any failure no file in <dest-dir> changes and the
-# script exits non-zero. Existing files keep their mode (install.sh stays
-# executable).
+# prereleases. That is normally the release GitHub marks "latest", which
+# is what the installers download; the two would differ only if an older
+# version line got a backport release. Files come from refs/tags/<tag>, so
+# a branch that happens to share the tag's name is never used.
+#
+# The copy is all or nothing: every file is downloaded and checked first
+# (non-empty; a .sh must start with #! and pass `sh -n`; install.ps1 must
+# not be an HTML page), and on any failure no file in <dest-dir> changes and
+# the script exits non-zero. Existing files keep their mode (install.sh
+# stays executable).
 #
 # Environment (for tests):
 #   SYNC_INSTALLERS_TAGS      newline-separated tag list to use instead of
@@ -30,7 +36,7 @@ SYNC_FILES="install.sh install.ps1 uninstall.sh"
 # Fails if there is none.
 pick_latest_tag() {
     tag=$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' |
-        sort -t. -k1.2,1n -k2,2n -k3,3n | tail -n 1) || true
+        LC_ALL=C sort -t. -k1.2,1n -k2,2n -k3,3n | tail -n 1) || true
     if [ -z "$tag" ]; then
         echo "sync-installers: no vX.Y.Z release of freenet-core found" >&2
         return 1
@@ -52,7 +58,8 @@ list_release_tags() {
 fetch_all() {
     base=${SYNC_INSTALLERS_BASE_URL:-https://raw.githubusercontent.com/freenet/freenet-core}
     for f in $SYNC_FILES; do
-        if ! curl -fsSL --retry 3 -o "$2/$f" "$base/$1/scripts/$f"; then
+        if ! curl -fsSL --retry 3 --connect-timeout 15 --max-time 120 \
+            -o "$2/$f" "$base/refs/tags/$1/scripts/$f"; then
             echo "sync-installers: could not download scripts/$f at $1" >&2
             return 1
         fi
@@ -64,6 +71,16 @@ fetch_all() {
             *.sh)
                 if [ "$(head -c 2 "$2/$f")" != '#!' ]; then
                     echo "sync-installers: scripts/$f at $1 is not a shell script" >&2
+                    return 1
+                fi
+                if ! sh -n "$2/$f"; then
+                    echo "sync-installers: scripts/$f at $1 has a shell syntax error" >&2
+                    return 1
+                fi
+                ;;
+            *.ps1)
+                if [ "$(head -c 1 "$2/$f")" = '<' ]; then
+                    echo "sync-installers: scripts/$f at $1 looks like an HTML page" >&2
                     return 1
                 fi
                 ;;

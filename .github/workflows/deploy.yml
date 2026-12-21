@@ -197,6 +197,7 @@ jobs:
       - name: Check mirrored installer syntax and legacy anchors
         run: |
           sh -n hugo-site/static/install.sh
+          sh -n hugo-site/static/uninstall.sh
           grep -Eq 'id="?turn-off-telemetry"?' hugo-site/public/configuration/index.html
 
       # Upload the built site to GitHub Pages artifact

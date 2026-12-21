@@ -56,6 +56,19 @@ jobs:
             echo "::warning::Could not refresh YouTube video list; using committed snapshot."
           fi
 
+      # Same installers as GitHub Pages: copied from the latest freenet-core
+      # release tag, falling back to the committed copies (see deploy.yml).
+      - name: Test installer sync script
+        run: sh scripts/test-sync-installers.sh
+
+      - name: Sync installers from the latest freenet-core release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! sh scripts/sync-installers.sh hugo-site/static; then
+            echo "::warning::Could not sync installers from the latest freenet-core release; serving the committed copies."
+          fi
+
       # This publishes the same *content* as deploy.yml, so gate it on the
       # same link check: otherwise a broken anchor stops GitHub Pages while
       # the contract still takes the new content, and the two mirrors

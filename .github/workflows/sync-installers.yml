@@ -6,10 +6,15 @@ name: Sync installers
 # six hours whether the live files still match the latest release and, if
 # not, redeploys the site. GITHUB_TOKEN may start a workflow_dispatch run
 # (it cannot trigger push or pull_request workflows), so no PAT is needed.
+#
+# The minute and hours keep clear of deploy.yml's daily 18:17 UTC run, so
+# this does not see that build in progress and start a second one. GitHub
+# disables a schedule after 60 days with no repository activity; deploy.yml
+# has the same limit.
 
 on:
   schedule:
-    - cron: '17 */6 * * *'
+    - cron: '47 1-23/6 * * *'
   workflow_dispatch:
 
 permissions:
@@ -23,6 +28,8 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    # An unattended run must not hold a runner for the default six hours.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -37,8 +44,11 @@ jobs:
           sh scripts/sync-installers.sh "$rel"
           stale=0
           for f in install.sh install.ps1 uninstall.sh; do
-            if ! curl -fsSL --retry 3 -o "$live/$f" "https://freenet.org/$f" ||
-              ! cmp -s "$live/$f" "$rel/$f"; then
+            # A failed fetch is an error, not staleness: redeploying would
+            # not fix freenet.org being unreachable.
+            curl -fsSL --retry 3 --connect-timeout 15 --max-time 120 \
+              -o "$live/$f" "https://freenet.org/$f"
+            if ! cmp -s "$live/$f" "$rel/$f"; then
               echo "freenet.org/$f does not match the latest freenet-core release"
               stale=1
             fi

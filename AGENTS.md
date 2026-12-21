@@ -44,6 +44,18 @@ fetch fails, and is expected to lag. GitHub Pages refreshes daily on the
 schedule; the Freenet contract refreshes whenever it is published. Run this
 locally if you want fresh videos in `cargo make dev`.
 
+```bash
+sh scripts/sync-installers.sh hugo-site/static   # install.sh, install.ps1, uninstall.sh
+sh scripts/test-sync-installers.sh               # its offline tests
+```
+Copies the installers from the latest freenet-core release tag (highest
+vX.Y.Z, never main: they download the latest release binary). Both workflows
+run it before their Hugo builds; the committed copies under
+`hugo-site/static/` are only the fallback and are expected to lag.
+`sync-installers.yml` checks freenet.org every six hours and starts
+`deploy.yml` when a new release has made the live copies stale. Do not edit
+the installers here: change `scripts/` in freenet-core and release.
+
 ### Linting & Formatting
 ```bash
 cargo fmt --all
@@ -81,7 +93,7 @@ content such as the video list and the whitepaper PDF refreshes without a
 commit):
 1. Build Rust components (with WASM caching)
 2. Compile WebAssembly modules
-3. Refresh build-time content (whitepaper PDF, YouTube video list)
+3. Refresh build-time content (whitepaper PDF, YouTube video list, installers)
 4. Build Hugo site
 5. Publish to GitHub Pages
 
