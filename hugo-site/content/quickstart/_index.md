@@ -62,6 +62,15 @@ route on a server: see [run Freenet in Docker](/quickstart/docker/). If you are 
 the installer inside an existing container or LXC and service installation fails, use the
 system-wide service: `sudo ~/.local/bin/freenet service install --system`
 
+**Linux without systemd:** On systems that do not run systemd, such as Void, Alpine and Devuan,
+the installer installs Freenet but cannot set up a background service yet. It says which init
+system it found and prints a short loop instead. Run that loop in a terminal that stays open, such
+as a tmux or screen session. It restarts your peer after each update, which a plain
+`freenet network` does not do: a peer started by hand exits when a new release is out and stays
+stopped. Start the loop again after a reboot. Do not run it as an init script, because stopping
+that would stop the loop but leave the peer running. Service support for other init systems is
+tracked in [freenet-core issue 5125](https://github.com/freenet/freenet-core/issues/5125).
+
 **Network requirements:** Freenet uses UDP hole punching for peer-to-peer connections. Most home
 routers support this without configuration. Strict corporate firewalls may block connections. If
 yours does, the [browser version](/try/) usually still works, since it reaches the network over HTTPS

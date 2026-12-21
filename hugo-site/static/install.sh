@@ -15,7 +15,10 @@
 # most reliable on the servers/VPS that dominate the node population - and
 # otherwise installs a user service WITH lingering enabled (so it still runs
 # when nobody is logged in). It only leaves a node unsupervised when you
-# explicitly opt out.
+# explicitly opt out, or on a Linux system that does not run systemd (Void,
+# Alpine, Devuan and others). The service setup supports only systemd there,
+# so the installer skips the service, names the init system it detected, and
+# prints how to run the node by hand (#5125).
 #
 # Options (via environment variables):
 #   FREENET_INSTALL_DIR  - Installation directory (default: ~/.local/bin)
@@ -948,7 +951,9 @@ resolve_service_action() {
     decide_linux_service_mode "$am_root" "$can_elevate" "$install_dir" "$selinux"
 }
 
-# Loud warning printed whenever a node is left unsupervised.
+# Loud warning printed whenever a node is left unsupervised. $2 = "warn-only"
+# skips the `service install` commands, for callers where they cannot work.
+# No command line carries a trailing `# ...` comment (see print_closing_hints).
 warn_unsupervised() {
     bin=$1
     echo ""
@@ -956,10 +961,119 @@ warn_unsupervised() {
     warn "An unsupervised node detects new releases, exits to update, and does"
     warn "NOT restart on the new version - so it silently STOPS auto-updating."
     echo ""
-    echo "To set up auto-updating supervision later, run ONE of:"
-    echo "  sudo $bin service install --system   # system service (best on servers)"
-    echo "  $bin service install                 # user service (enables lingering)"
+    if [ "${2:-}" = "warn-only" ]; then
+        return 0
+    fi
+    echo "To set up auto-updating supervision later, run ONE of these."
+    echo "A system service (best on servers):"
+    printf '  sudo %s service install --system\n' "$(shell_word "$bin")"
+    echo "A user service (enables lingering):"
+    printf '  %s service install\n' "$(shell_word "$bin")"
     echo ""
+}
+
+# True if systemd is the running init system AND systemctl is available.
+#   $1 = filesystem root (optional; tests pass a fake tree)
+# `/run/systemd/system` is the marker sd_booted(3) checks: it exists only when
+# systemd booted the machine. systemctl alone is not enough - a container, or a
+# Devuan box with the package installed, can have it without systemd as PID 1.
+# `freenet service install` supports only systemd on Linux (#5125), so
+# without both of these it can only fail.
+systemd_running() {
+    has_cmd systemctl && [ -d "${1:-}/run/systemd/system" ]
+}
+
+# Best-effort name of the running init system, shown to the user when systemd
+# is missing so the message (and any bug report) says what they actually run.
+#   $1 = filesystem root (optional; tests pass a fake tree)
+# Echoes systemd, runit, openrc, s6, dinit, sysvinit, or unknown. Only paths
+# are probed, never commands, so nothing here can print to stdout except the
+# answer. Only runtime markers under /run count for runit, OpenRC, s6 and
+# dinit: their /etc directories also exist where the package is merely
+# installed (Debian, Devuan, Artix). OpenRC (Alpine, Gentoo, Devuan's option) can sit on
+# top of a sysvinit-style /etc/inittab, so inittab is the last guess.
+detect_init_system() {
+    r=${1:-}
+    if [ -d "$r/run/systemd/system" ]; then
+        echo "systemd"
+    elif [ -d "$r/run/runit" ]; then
+        echo "runit"
+    elif [ -d "$r/run/openrc" ]; then
+        echo "openrc"
+    elif [ -d "$r/run/s6-rc" ] || [ -d "$r/run/s6" ]; then
+        echo "s6"
+    elif [ -e "$r/run/dinitctl" ]; then
+        echo "dinit"
+    elif [ -f "$r/etc/inittab" ]; then
+        echo "sysvinit"
+    else
+        echo "unknown"
+    fi
+}
+
+# Explain, on a Linux host without systemd, why no service was set up and how
+# to keep the node running and updating by hand (#5125).
+#   $1 = installed binary, $2 = detected init system (detect_init_system)
+# The printed loop follows the same contract as the systemd unit and
+# nix/freenet-node.sh: FREENET_SUPERVISED=1 tells the node a supervisor will
+# apply its update (#4580); exit 0, 43 (another node already holds the port)
+# or 47 (a non-Freenet process holds the client API port) stops without
+# updating, the unit's ExecStopPost skip set. The node catches TERM and INT
+# and exits 0, so `kill <pid>` ends the loop too. Any other exit, including
+# a signal the node does not catch (KILL gives 137), runs `freenet update` with the stop status in FREENET_POST_STOP_EXIT_CODE so
+# crash-loop rollback still works. Ctrl-C at the terminal ends the whole loop.
+# Unlike the unit it has no growing restart delay or start limit: it is a
+# stopgap until #5125 adds real service support. It is meant for a terminal
+# multiplexer, not a runit/s6/OpenRC service: those signal the shell running
+# the loop, not the node, so stopping the service would orphan the node.
+# printf, not echo, for lines carrying the path: dash's echo expands
+# backslashes.
+warn_no_systemd() {
+    cmd=$(freenet_cmd "$1")
+    echo ""
+    case "$2" in
+        systemd)
+            # systemd is booted but systemctl is not on PATH (a restricted
+            # PATH under sudo or cron). Supported; only the PATH is wrong.
+            warn "systemd is running but 'systemctl' was not found on PATH, so the"
+            warn "Freenet service could not be set up. Re-run the installer from a"
+            warn "normal login shell to get an auto-updating service."
+            warn "Until then Freenet is installed but NOT running under a service"
+            warn "manager. A node started by hand exits when a new release is out"
+            warn "and does not restart on its own."
+            ;;
+        unknown)
+            warn "This system does not use systemd, and the installer could not tell"
+            warn "which init system it uses."
+            ;;
+        *)
+            warn "This system does not use systemd (init system looks like: $2)."
+            ;;
+    esac
+    if [ "$2" != "systemd" ]; then
+        warn "Freenet's service setup supports only systemd on Linux, so Freenet is"
+        warn "installed but NOT running under a service manager. A node started by"
+        warn "hand exits when a new release is out and does not restart on its own."
+    fi
+    echo ""
+    echo "To keep it running and updating, run this loop (sh/bash syntax) in a"
+    echo "terminal that stays open, such as a tmux or screen session (not as an"
+    echo "init script: stopping that would stop the loop but leave the node running):"
+    echo "  while :; do"
+    printf '    FREENET_SUPERVISED=1 %s network; s=$?\n' "$cmd"
+    # shellcheck disable=SC2016  # $s is for the user's shell, not ours
+    echo '    case $s in 0|43|47) break ;; esac'
+    # shellcheck disable=SC2016  # $s is for the user's shell, not ours
+    printf '    FREENET_POST_STOP_EXIT_CODE=$s %s update --quiet\n' "$cmd"
+    echo "    sleep 10"
+    echo "  done"
+    echo "Start the loop again after a reboot; nothing restarts it for you."
+    echo ""
+    if [ "$2" != "systemd" ]; then
+        echo "Service support for init systems other than systemd is tracked at:"
+        echo "  https://github.com/freenet/freenet-core/issues/5125"
+        echo ""
+    fi
 }
 
 # True if the Linux systemd freenet service ("system" or "user") is active.
@@ -1041,7 +1155,9 @@ register_linux_url_handler() {
 }
 
 # Closing instructions printed at the end of every install, for the install
-# dir $1; $2 is "1" when a service started the node. The first lines say
+# dir $1; $2 is "1" when a service started the node; $3 is "1" when
+# warn_no_systemd already printed a restart loop; $4 is "system" when a
+# system service was installed, so uninstalling needs sudo. The first lines say
 # whether the service started Freenet and where the dashboard is, then the PATH fix
 # (if needed), then how to uninstall. No command line carries a trailing
 # `# ...` comment, so a pasted line runs as is (zsh does not treat `#` as a
@@ -1053,6 +1169,10 @@ print_closing_hints() {
     if [ "${2:-0}" = "1" ]; then
         success "Freenet service started. Open http://127.0.0.1:7509/ to see your dashboard."
         echo "  (The dashboard can take a few seconds to come up.)"
+    elif [ "${3:-0}" = "1" ]; then
+        # warn_no_systemd just printed the restart loop; a bare
+        # `freenet network` here would contradict it (#5125).
+        echo "Once running, open http://127.0.0.1:7509/ to view your Freenet dashboard."
     else
         echo "To run Freenet manually instead:"
         printf '  %s network\n' "$freenet_bin"
@@ -1062,6 +1182,16 @@ print_closing_hints() {
     echo ""
     if ! check_path "$1"; then
         print_path_instructions "$1"
+    fi
+    if [ "${4:-}" = "system" ]; then
+        # A system service: without sudo, `freenet uninstall` fails with
+        # "Permission denied". Always the full path, even when `freenet` is on
+        # the user's PATH: sudo's secure_path typically excludes the install
+        # dir, so a bare `sudo freenet` fails with "command not found".
+        echo "Freenet is installed as a system service, so uninstalling it needs sudo."
+        echo "To uninstall Freenet completely, run:"
+        printf '  sudo %s uninstall\n' "$(shell_word "$1/freenet")"
+        return
     fi
     echo "To uninstall Freenet completely, run:"
     printf '  %s uninstall\n' "$freenet_bin"
@@ -1186,7 +1316,14 @@ setup_service() {
         return
     fi
 
-    # Linux.
+    # Linux. `main` already checks this before offering a service; checking
+    # again here keeps every caller from running a `service install` that can
+    # only fail without systemd (#5125).
+    if ! systemd_running ""; then
+        warn_no_systemd "$bin" "$(detect_init_system "")"
+        return
+    fi
+
     had_system_unit=0
     if has_system_unit; then
         had_system_unit=1
@@ -1211,7 +1348,7 @@ setup_service() {
         warn "A system service running a home-directory binary inherits init_t"
         warn "and can be denied by SELinux (see issue #4924)."
         warn "To switch to a user service:"
-        warn "    sudo $bin service uninstall --system"
+        warn "    sudo $(shell_word "$bin") service uninstall --system"
         warn "    then re-run this installer"
     fi
 
@@ -1258,10 +1395,15 @@ setup_service() {
                 # the non-root service user; a pure-root login has no such user
                 # and the binary refuses to run the node as root.
                 if [ -z "${SUDO_USER:-}" ]; then
+                    # Name the curl command, not a local file: someone who ran
+                    # `curl ... | sh` has no install.sh on disk.
                     warn "Running as root with no SUDO_USER set: the service must"
-                    warn "run as a non-root user. Re-run the installer as that user"
-                    warn "(e.g. 'sudo -u <user> sh install.sh') for a supervised setup."
-                    warn_unsupervised "$bin"
+                    warn "run as a non-root user. Log in as that user (for example"
+                    warn "with 'su - <user>') and re-run the installer there:"
+                    warn "  curl -fsSL https://freenet.org/install.sh | sh"
+                    # Both `service install` commands fail from a root login
+                    # with no SUDO_USER, so print only the warning.
+                    warn_unsupervised "$bin" warn-only
                     return
                 fi
                 # The system unit runs as $SUDO_USER and points ExecStart at
@@ -1276,7 +1418,9 @@ setup_service() {
                     warn "home). A system service pointing there would fail to start."
                     warn "Re-run the installer as '$SUDO_USER' WITHOUT sudo:"
                     warn "  curl -fsSL https://freenet.org/install.sh | sh"
-                    warn_unsupervised "$bin"
+                    # A `sudo ... service install --system` here would create
+                    # the unit that cannot start, so print only the warning.
+                    warn_unsupervised "$bin" warn-only
                     return
                 fi
                 # Executing the binary is not enough: the auto-update path
@@ -1300,7 +1444,9 @@ setup_service() {
                     warn "e.g. re-run as '$SUDO_USER' WITHOUT sudo (which defaults"
                     warn "to a writable directory under their home):"
                     warn "  curl -fsSL https://freenet.org/install.sh | sh"
-                    warn_unsupervised "$bin"
+                    # A `sudo ... service install --system` here would create
+                    # the unit that cannot update, so print only the warning.
+                    warn_unsupervised "$bin" warn-only
                     return
                 fi
                 info "Setting up a system service (running as \$SUDO_USER=$SUDO_USER)..."
@@ -1327,9 +1473,10 @@ setup_service() {
                 # existing-install routing exists to prevent). The freshly
                 # downloaded binary is already in place at $bin and takes effect
                 # on the next restart of the existing service.
+                installed_service_mode=system
                 warn "Could not refresh the existing system service (needs sudo)."
                 warn "The updated binary is in place and takes effect on the next restart."
-                warn "To refresh the unit now, run: sudo $bin service install --system"
+                warn "To refresh the unit now, run: sudo $(shell_word "$bin") service install --system"
             else
                 warn "System service install via sudo failed; falling back to a user service."
                 if "$bin" service install; then
@@ -1422,6 +1569,10 @@ apply_linux_service_start() {
     svc_mode=$1
     bin=$2
     start_action=$3
+    # Read by main's print_closing_hints call: a system service needs
+    # `sudo <full path> uninstall`. Set before any start attempt, because the
+    # unit is installed whether or not the start below succeeds.
+    installed_service_mode=$svc_mode
 
     if [ "$start_action" = "none" ]; then
         print_service_success "$svc_mode" "$bin" "start"
@@ -1641,6 +1792,8 @@ main() {
     echo ""
     # Set to 1 by print_service_running when a service started the node.
     freenet_running=0
+    # "system" or "user" once setup_service installs a Linux service.
+    installed_service_mode=""
 
     # Set up a supervised service so the node auto-updates, UNLESS the user
     # opted out with FREENET_NO_SERVICE=1. Supervision is the default because
@@ -1696,7 +1849,17 @@ main() {
     # stdin like `printf 'n\n' | sh install.sh` still reaches the service prompt.
     configure_telemetry "$install_dir/freenet" "$answer_src" "$has_tty"
 
-    if [ "${FREENET_NO_SERVICE:-0}" = "1" ]; then
+    # Set to 1 when warn_no_systemd printed the hand-run loop.
+    loop_hint_shown=0
+    if [ "$os" = "linux" ] && ! systemd_running ""; then
+        # Void (runit), Alpine (OpenRC), Devuan (sysvinit) and similar: the
+        # service setup supports only systemd, so do not offer a service that
+        # can only fail. Say what was detected and how to run by hand (#5125).
+        # First, so FREENET_NO_SERVICE=1 here also gets this advice rather
+        # than warn_unsupervised's `service install` commands, which would fail.
+        warn_no_systemd "$install_dir/freenet" "$(detect_init_system "")"
+        loop_hint_shown=1
+    elif [ "${FREENET_NO_SERVICE:-0}" = "1" ]; then
         info "FREENET_NO_SERVICE is set: installing without a service."
         warn_unsupervised "$install_dir/freenet"
     else
@@ -1728,7 +1891,7 @@ main() {
         fi
     fi
 
-    print_closing_hints "$install_dir" "$freenet_running"
+    print_closing_hints "$install_dir" "$freenet_running" "$loop_hint_shown" "$installed_service_mode"
     echo ""
     echo "For more information, visit: https://freenet.org"
 }

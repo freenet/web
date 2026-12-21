@@ -150,6 +150,24 @@ jobs:
             echo "::warning::Could not refresh YouTube video list; using committed snapshot."
           fi
 
+      # Serve install.sh, install.ps1 and uninstall.sh from the LATEST
+      # freenet-core RELEASE TAG (never main): the installers download the
+      # latest release binary, and an installer change on main can rely on
+      # a binary feature that is not released yet. The copies committed
+      # under hugo-site/static/ are only a fallback for when GitHub cannot
+      # be reached. sync-installers.yml redeploys when a new release makes
+      # the live copies stale.
+      - name: Test installer sync script
+        run: sh scripts/test-sync-installers.sh
+
+      - name: Sync installers from the latest freenet-core release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! sh scripts/sync-installers.sh hugo-site/static; then
+            echo "::warning::Could not sync installers from the latest freenet-core release; serving the committed copies."
+          fi
+
       # Build the site using cargo-make
       - name: Build Site
         run: cargo make build-site
@@ -179,6 +197,7 @@ jobs:
       - name: Check mirrored installer syntax and legacy anchors
         run: |
           sh -n hugo-site/static/install.sh
+          sh -n hugo-site/static/uninstall.sh
           grep -Eq 'id="?turn-off-telemetry"?' hugo-site/public/configuration/index.html
 
       # Upload the built site to GitHub Pages artifact
