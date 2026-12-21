@@ -58,6 +58,8 @@ jobs:
 
       # Same installers as GitHub Pages: copied from the latest freenet-core
       # release tag, falling back to the committed copies (see deploy.yml).
+      # Fresh as of each publish: sync-installers.yml redeploys only GitHub
+      # Pages, for the same cadence reason as the video list above.
       - name: Test installer sync script
         run: sh scripts/test-sync-installers.sh
 

@@ -58,7 +58,7 @@ list_release_tags() {
 fetch_all() {
     base=${SYNC_INSTALLERS_BASE_URL:-https://raw.githubusercontent.com/freenet/freenet-core}
     for f in $SYNC_FILES; do
-        if ! curl -fsSL --retry 3 --connect-timeout 15 --max-time 120 \
+        if ! curl -fsSL --retry 3 --retry-max-time 60 --connect-timeout 15 --max-time 60 \
             -o "$2/$f" "$base/refs/tags/$1/scripts/$f"; then
             echo "sync-installers: could not download scripts/$f at $1" >&2
             return 1
@@ -79,7 +79,9 @@ fetch_all() {
                 fi
                 ;;
             *.ps1)
-                if [ "$(head -c 1 "$2/$f")" = '<' ]; then
+                # Match the HTML start only: a PowerShell script may begin
+                # with a <# ... #> help block.
+                if head -c 64 "$2/$f" | grep -qiE '^[[:space:]]*<(!doctype|html)'; then
                     echo "sync-installers: scripts/$f at $1 looks like an HTML page" >&2
                     return 1
                 fi

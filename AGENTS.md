@@ -53,7 +53,8 @@ vX.Y.Z, never main: they download the latest release binary). Both workflows
 run it before their Hugo builds; the committed copies under
 `hugo-site/static/` are only the fallback and are expected to lag.
 `sync-installers.yml` checks freenet.org every six hours and starts
-`deploy.yml` when a new release has made the live copies stale. Do not edit
+`deploy.yml` when a new release has made the live copies stale (the Freenet
+contract mirror picks up a new release at its next publish). Do not edit
 the installers here: change `scripts/` in freenet-core and release.
 
 ### Linting & Formatting

@@ -117,6 +117,13 @@ if run_sync "v0.2.15"; then
 fi
 [ "$(cat "$work/dest/install.ps1")" = stale ] || fail "install.ps1 replaced by an HTML page"
 
+# --- an install.ps1 that opens with a <# help block #> is accepted ---
+make_tag v0.2.17
+printf '<#\n.SYNOPSIS\nInstall Freenet\n#>\nWrite-Host hi\n' >"$work/raw/refs/tags/v0.2.17/scripts/install.ps1"
+make_dest
+run_sync "v0.2.17" || fail "sync rejected a PowerShell help block: $(cat "$work/out")"
+grep -q SYNOPSIS "$work/dest/install.ps1" || fail "install.ps1 with a help block not copied"
+
 # --- files come from refs/tags/<tag>, not a same-named branch ---
 make_tag v0.2.16
 mkdir -p "$work/raw/v0.2.16/scripts"

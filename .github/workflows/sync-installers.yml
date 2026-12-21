@@ -46,7 +46,7 @@ jobs:
           for f in install.sh install.ps1 uninstall.sh; do
             # A failed fetch is an error, not staleness: redeploying would
             # not fix freenet.org being unreachable.
-            curl -fsSL --retry 3 --connect-timeout 15 --max-time 120 \
+            curl -fsSL --retry 3 --retry-max-time 60 --connect-timeout 15 --max-time 60 \
               -o "$live/$f" "https://freenet.org/$f"
             if ! cmp -s "$live/$f" "$rel/$f"; then
               echo "freenet.org/$f does not match the latest freenet-core release"
