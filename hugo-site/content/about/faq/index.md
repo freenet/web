@@ -342,6 +342,14 @@ irm https://freenet.org/install.ps1 | iex
 The downloadable `freenet.exe` always installs the program to `%LOCALAPPDATA%\Freenet\bin`. The
 program is small, so moving it saves little space.
 
+# How do I back up Freenet, or move it to another computer? {#how-do-i-back-up-freenet}
+
+Stop Freenet and copy its data folder. That one folder holds your River rooms, your identities and
+the data of every other Freenet app. The
+[backup and restore steps](/configuration/#back-up-and-restore) give the folder for each system and
+how to put it back. To move a single River room, use **Back up identity** in River instead. Keep any
+copy safe: it contains your private keys.
+
 # How do I uninstall Freenet? {#how-do-i-uninstall-freenet}
 
 Run:

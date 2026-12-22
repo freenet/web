@@ -29,6 +29,137 @@ du -sh ~/Library/Application\ Support/The-Freenet-Project-Inc.Freenet
 Logs look after themselves: old files are deleted automatically after 72 hours, and the log
 directory is capped at 512 MB.
 
+<!-- River's "Back up identity" dialog links to #back-up-and-restore. Do not rename that anchor. -->
+
+## Back up, restore or move to another computer {#back-up-and-restore}
+
+Everything your Freenet apps keep for you, including your River rooms and your identity in each one,
+is in the data folder in the table above. Copy that folder and you have backed up all of it. If you
+moved it (with `--data-dir`, or to another drive on Windows), copy the folder where the files really
+are. The `riverctl` command-line tool keeps its rooms somewhere else, so this folder does not
+include them.
+
+These folders are often hidden. To open one, paste its path into the address bar on Windows, use
+**Go > Go to Folder** in the macOS Finder, or press Ctrl+L in most Linux file managers. The data
+folder has `secrets` and `db` folders inside.
+
+### Stop and start Freenet
+
+Stop Freenet before you copy or replace the folder. A copy made while it runs may be damaged.
+
+If you have the River desktop app, quit it first (**Quit** in its tray icon's menu, or **Quit
+River** in its settings), because closing the window may leave it running. Keep it closed while
+Freenet is stopped: opening it can start Freenet.
+
+| How Freenet runs                                                    | Stop                          | Start                          |
+| ------------------------------------------------------------------- | ----------------------------- | ------------------------------ |
+| With a Freenet icon in the menu bar or system tray (macOS, Windows) | **Stop** in the icon's menu   | **Start** in the same menu     |
+| With no icon (Linux, some Macs)                                     | `freenet service stop`        | `freenet service start`        |
+| Linux, if `/etc/systemd/system/freenet.service` exists              | `sudo systemctl stop freenet` | `sudo systemctl start freenet` |
+| In a terminal, started by hand                                      | Ctrl+C in that terminal       | The command you used           |
+
+To check that it has stopped, reload <http://127.0.0.1:7509/> (or your own port, if you changed it).
+The page must no longer open.
+
+### Back up
+
+1. Stop Freenet.
+2. Copy the whole data folder somewhere safe. It contains your private keys, so anyone who has the
+   copy can act as you.
+3. Start Freenet again, unless you are moving to another computer.
+
+Make a fresh copy now and then. A newer River may not be able to read a very old one.
+
+If you used `freenet secrets` to move Freenet's master key to the system keychain or a systemd
+credential, the folder does not contain that key and is not a complete backup. Use **Back up
+identity** in River for each room instead. That covers River rooms only, not the data of other apps.
+
+### Restore, or move to another computer
+
+Use the same operating system on both computers. Keep your copy, the old computer's data and the
+`.old` folder from step 2 until you have seen your rooms on the new one.
+
+1. Install Freenet on the new computer, the same version or newer. If River there already has rooms,
+   save them now with **Back up identity**: they will not be in the restored copy. The same goes for
+   anything you have saved in other Freenet apps there. Then stop Freenet.
+2. Rename its data folder (add `.old`), then copy your backup into its place under the original
+   name. Do not merge the two folders: each is encrypted with its own key.
+3. On macOS, delete `config.toml` from the restored folder. It names folders on the old computer,
+   and Freenet does not start if they are missing. Freenet writes a new one with the default
+   settings, so set again anything you had changed, such as an upload limit or telemetry.
+4. Start Freenet. In River, your rooms are in the list with the same identities.
+5. If you saved rooms in step 1, import only the ones that are not in the list, with **Import ID**
+   (in the River desktop app, **Settings > Identity > Import identity**). Importing a room that is
+   already there replaces your identity from the old computer.
+
+If the Linux service runs as another user (`User=` in `freenet.service`), the data folder is in that
+user's home folder, and the restored files must belong to that user.
+
+### Keep Freenet off on the old computer
+
+After a move, do not run Freenet on both computers. They would use the same network identity, and a
+room you join on one would not appear on the other. Freenet starts by itself when you log in or
+start the computer, so turn that off on the old one. None of these steps deletes your data.
+
+If the old computer has the River desktop app, first untick **Start River when I log in** (in its
+tray icon's menu or its settings), then quit it, and do not open it there again. Otherwise it can
+start Freenet.
+
+Then:
+
+- **Mac with a Freenet icon in the menu bar:** choose **Quit** in its menu, then run
+  `rm -f ~/Library/LaunchAgents/org.freenet.Freenet.plist` in Terminal. That file is what starts
+  Freenet at login.
+- **Linux, if `/etc/systemd/system/freenet.service` exists:** run
+  `sudo systemctl disable --now freenet`.
+- **Windows, other Linux computers, and Macs with no icon:** run
+  `freenet service uninstall --keep-data`.
+
+### Move with one encrypted file instead
+
+`freenet secrets export` writes your apps' private data (keys, room list, settings) to one small
+file protected by a passphrase. It holds no folder names from the old computer. Rooms and other
+shared data are fetched again from the network.
+
+Use this to move now, not as a backup to keep. The file does not include the app code that reads
+your data, so after a River update a saved file may no longer bring your rooms back.
+
+1. On the old computer, open River and check that your rooms load. Then quit the River desktop app
+   if you have it, and stop Freenet.
+2. Run the export command. It asks for a passphrase once, without showing it or asking you to repeat
+   it. If you mistype or forget it, the file cannot be opened.
+3. Copy `freenet-backup.fnsx` to the new computer, which must use the same operating system. Install
+   Freenet there, the same version or newer. Start it once, then stop it. Do not open River yet.
+4. Run the import command from the folder that holds the file, then start Freenet and open River.
+   Keep the old computer's data until all your rooms appear, and keep Freenet off there, as
+   described above.
+
+On Linux:
+
+    # on the old computer
+    freenet secrets export --local --secrets-dir ~/.local/share/freenet/secrets --db-dir ~/.local/share/freenet/db --out freenet-backup.fnsx
+    # on the new one
+    freenet secrets import --secrets-dir ~/.local/share/freenet/secrets --db-dir ~/.local/share/freenet/db freenet-backup.fnsx
+
+On macOS and Windows, use the `secrets` and `db` folders inside your data folder, and put each path
+in double quotes because it contains spaces. Inside quotes, write `$HOME` instead of `~` on a Mac,
+and `$env:LOCALAPPDATA` instead of `%LOCALAPPDATA%` in Windows PowerShell. If the Linux service runs
+as another user, run the commands as that user, with that user's folders.
+
+If you have already opened River on the new computer, the imported rooms do not appear in its list
+unless you add `--overwrite` to the import command. That hides any rooms River already had there,
+and replaces matching data of other apps. So first save those rooms with **Back up identity**, stop
+Freenet, and copy the new computer's data folder. After the import, bring back only the rooms that
+are not in the list.
+
+### If you use Freenet on a website
+
+There is no folder on your computer to copy. Install Freenet and, before you open River on your
+computer, choose **Account > Move to my peer** in the Freenet bar on that website, then confirm on
+the page that opens. If you have already opened River on your computer, even with no rooms in it,
+the moved rooms do not appear in its list: use **Back up identity** for each room instead. Keep the
+website's access key until you have seen all your rooms on your computer.
+
 ## Limiting upload speed
 
 The quickest way is the **Upload limit** control on your peer's dashboard at
