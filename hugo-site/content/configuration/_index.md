@@ -36,7 +36,8 @@ directory is capped at 512 MB.
 Everything your Freenet apps keep for you, including your River rooms and your identity in each one,
 is in the data folder in the table above. Copy that folder and you have backed up all of it. If you
 moved it (with `--data-dir`, or to another drive on Windows), copy the folder where the files really
-are.
+are. The `riverctl` command-line tool keeps its rooms somewhere else, so this folder does not
+include them.
 
 These folders are often hidden. To open one, paste its path into the address bar on Windows, use
 **Go > Go to Folder** in the macOS Finder, or press Ctrl+L in most Linux file managers. The data
@@ -71,12 +72,12 @@ Make a fresh copy now and then. A newer River may not be able to read a very old
 
 If you used `freenet secrets` to move Freenet's master key to the system keychain or a systemd
 credential, the folder does not contain that key and is not a complete backup. Use **Back up
-identity** in River for each room instead.
+identity** in River for each room instead. That covers River rooms only, not the data of other apps.
 
 ### Restore, or move to another computer
 
-Use the same operating system on both computers. Keep your copy, and the old computer's data, until
-you have seen your rooms on the new one.
+Use the same operating system on both computers. Keep your copy, the old computer's data and the
+`.old` folder from step 2 until you have seen your rooms on the new one.
 
 1. Install Freenet on the new computer, the same version or newer. If River there already has rooms,
    save them now with **Back up identity**: they will not be in the restored copy. The same goes for
@@ -127,10 +128,11 @@ your data, so after a River update a saved file may no longer bring your rooms b
    if you have it, and stop Freenet.
 2. Run the export command. It asks for a passphrase once, without showing it or asking you to repeat
    it. If you mistype or forget it, the file cannot be opened.
-3. On the new computer, install Freenet, the same version or newer. Start it once, then stop it. Do
-   not open River yet.
-4. Run the import command, then start Freenet and open River. Keep the old computer's data until all
-   your rooms appear, and keep Freenet off there, as described above.
+3. Copy `freenet-backup.fnsx` to the new computer, which must use the same operating system. Install
+   Freenet there, the same version or newer. Start it once, then stop it. Do not open River yet.
+4. Run the import command from the folder that holds the file, then start Freenet and open River.
+   Keep the old computer's data until all your rooms appear, and keep Freenet off there, as
+   described above.
 
 On Linux:
 
