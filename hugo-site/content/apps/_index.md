@@ -35,12 +35,16 @@ take-down vector.
 
 → [github.com/freenet/delta](https://github.com/freenet/delta)
 
-### Mail {#mail}
+### Atlas {#atlas}
 
-Decentralized email built on Freenet. Messages routed peer-to-peer with no
-provider in the middle.
+Decentralized discovery layer: a framework for publishing signed metadata about
+Freenet content and building competing, pluralistic search, recommendation, and
+curation systems on top. A first version is live on Freenet and serves the
+directory at [web.freenet.org](https://web.freenet.org).
 
-→ [github.com/freenet/mail](https://github.com/freenet/mail)
+{{< app-screenshot light="/images/apps/atlas.png" alt="Atlas decentralized discovery UI" >}}
+
+→ [Open Atlas](/open/#771DvtPMwt2PumPyrFvsz7fpvU1gogcmb5qtS1yYEEH9/) · [github.com/freenet/atlas](https://github.com/freenet/atlas)
 
 ### freenet-git {#freenet-git}
 
@@ -51,24 +55,19 @@ without depending on a central forge.
 
 ## In development
 
+### Mail {#mail}
+
+Decentralized email built on Freenet. Messages routed peer-to-peer with no
+provider in the middle. Pre-alpha: the protocol may still change, so do not
+store anything you would mind losing.
+
+→ [github.com/freenet/mail](https://github.com/freenet/mail)
+
 ### Harvest {#harvest}
 
 Decentralized marketplace for peer-to-peer commerce. Anonymous,
 donation-backed identities paired with a blind-signature feedback mechanism
 provide accountability without a central operator. Early design.
-
-### Atlas {#atlas}
-
-Decentralized discovery layer: a framework for publishing signed metadata
-about Freenet content and building competing, pluralistic search,
-recommendation, and curation systems on top. Early RFC.
-
-{{< app-screenshot light="/images/apps/atlas.png" alt="Atlas discovery UI mockup" >}}
-
-The screenshot above is an early design mockup, not a working UI. Atlas is
-still at the RFC stage.
-
-→ [github.com/freenet/atlas](https://github.com/freenet/atlas)
 
 ### Raven {#raven}
 

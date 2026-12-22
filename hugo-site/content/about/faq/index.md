@@ -13,12 +13,12 @@ aliases:
 
 # What is Freenet? {#what-is-freenet}
 
-Freenet is a fully decentralized, peer-to-peer network and a drop-in replacement for the world wide
+Freenet is a fully decentralized, peer-to-peer network built as an alternative to the centralized
 web. It operates as a global shared computer, providing a platform for sophisticated decentralized
 software systems. Freenet allows developers to create decentralized alternatives to centralized
 services, including messaging, social media, email, and e-commerce. It's designed for simplicity and
-flexibility and can be used seamlessly through your web browser. The platform's user-friendly
-decentralized applications are scalable, interoperable, and secured with cryptography.
+flexibility and can be used through your web browser. The platform's decentralized applications are
+scalable, interoperable, and secured with cryptography.
 
 # How does Freenet work? {#how-does-freenet-work}
 
@@ -80,8 +80,8 @@ The previous and current versions of Freenet have several key differences:
   Freenet is implemented in Rust. This allows for better efficiency and integration into a wide
   variety of platforms (Windows, macOS, Linux, etc).
 
-- Transparency: The current version is a drop-in replacement for the world wide web and is just as
-  easy to use.
+- Browser experience: The current version serves interactive web applications directly to a standard
+  web browser through a local proxy, rather than limiting apps to static pages.
 
 - Anonymity: While the previous version was designed with a focus on anonymity, the current version
   does not offer built-in anonymity. Instead, anonymity systems can be implemented as services on

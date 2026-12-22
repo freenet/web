@@ -102,7 +102,7 @@ reported. The **New issue** button is at the top of that page.
 | [freenet-git](https://github.com/freenet/freenet-git/issues)                                 | Git hosting over Freenet               |
 | [delta](https://github.com/freenet/delta/issues)                                             | Decentralized website builder          |
 | [mail](https://github.com/freenet/mail/issues)                                               | Decentralized email                    |
-| [atlas](https://github.com/freenet/atlas/issues)                                             | Discovery layer, at the RFC stage      |
+| [atlas](https://github.com/freenet/atlas/issues)                                             | Decentralized discovery layer          |
 | [raven](https://github.com/freenet/raven/issues)                                             | Live social feed                       |
 | [freenet-agent-skills](https://github.com/freenet/freenet-agent-skills/issues)               | Skills for AI coding agents            |
 | [freenet-stdlib](https://github.com/freenet/freenet-stdlib/issues)                           | Contract and delegate library          |
