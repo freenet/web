@@ -105,8 +105,8 @@ theme = "freenet"
     parent = "Apps"
 
   [[menu.main]]
-    name = "Mail"
-    url = "/apps/#mail"
+    name = "Atlas"
+    url = "/apps/#atlas"
     weight = 3
     parent = "Apps"
 
