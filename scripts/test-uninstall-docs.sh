@@ -38,8 +38,8 @@ grep -q '^## .*{#macos-legacy-installsh-install}$' "$page" ||
 
 # Code lines naming a folder that holds data or settings, or asking for a purge.
 awk '
-    /^```/ { code = !code; next }
-    !code && /^## / { in_data = /\{#delete-your-data\}$/; if (in_data) found = 1 }
+    /^[ \t]*```/ { code = !code; next }
+    !code && /^##? / { in_data = /\{#delete-your-data\}$/; if (in_data) found = 1 }
     !code && in_data && /alert type="warning"/ { warned = 1 }
     code && /Application.* Support|The.Freenet.Project.Inc|\.local\/share\/freenet|\.config\/freenet|--purge/ {
         if (!in_data) { printf "line %d deletes data outside the data section: %s\n", NR, $0; bad = 1 }

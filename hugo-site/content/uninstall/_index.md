@@ -62,14 +62,14 @@ freenet uninstall                                 # preferred
 curl -fsSL https://freenet.org/uninstall.sh | sh  # fallback
 ```
 
-Either command stops the service and removes the binaries, then asks whether to delete your data, config, cache, and logs too. Press Enter to keep them, or pass `--keep-data` to skip the question. Answering `y` [erases your keys and rooms for good](#delete-your-data), and `--purge` does the same without asking. The second form is useful when the installed `freenet` binary is missing, broken, or not on your PATH.
+Either command stops the service and removes the binaries. `freenet uninstall` then asks whether to delete your data, config, cache, and logs too. Press Enter to keep them, or pass `--keep-data` to skip the question. Answering `y` [erases your keys and rooms for good](#delete-your-data), and `--purge` does the same without asking. The second form keeps your data without asking, and is useful when the installed `freenet` binary is missing, broken, or not on your PATH.
 
 **Check which kind of service you have first.** When the installer can use `sudo`, it sets up a
 system-wide service, and removing that needs `sudo`. Run `ls /etc/systemd/system/freenet.service`:
 
 - **The file exists** (a system-wide service): run `sudo ~/.local/bin/freenet uninstall --system`.
-  Give the full path, because `~/.local/bin` is not on `sudo`'s PATH, and keep `--system` so the
-  data that gets deleted is yours rather than root's. Without `sudo`, the command may ask for a
+  Give the full path, because `~/.local/bin` is not on `sudo`'s PATH, and keep `--system` so that
+  any data you choose to delete is yours rather than root's. Without `sudo`, the command may ask for a
   password to stop the service and then stops with `Failed to remove service file` and
   `Permission denied`. The `uninstall.sh` fallback does not remove a system-wide service either.
 - **No such file** (a user service, or no service): run `freenet uninstall` without `sudo`. Under
@@ -110,7 +110,8 @@ installing Freenet again does not bring it back. If you might want any of it lat
 [make a backup](/configuration/#back-up-and-restore) first. {{< /alert >}}
 
 Remove Freenet first, using the steps above. Then run the commands for your system to delete its
-data, configuration, cache and logs.
+data, configuration, cache and logs. If you moved your data to another drive or folder, delete that
+folder too.
 
 **macOS** (Terminal):
 

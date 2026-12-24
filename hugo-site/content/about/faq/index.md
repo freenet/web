@@ -353,7 +353,10 @@ copy safe: it contains your private keys.
 # How do I uninstall Freenet? {#how-do-i-uninstall-freenet}
 
 If you only want a newer version, don't uninstall: install it over the old one, and your rooms and
-keys stay in place. To remove Freenet, run:
+keys stay in place.
+
+If you use the Freenet app on a Mac (it has a rabbit icon in the menu bar), follow the
+[macOS app steps](/uninstall/#macos-dmg-install). Otherwise run:
 
 ```bash
 freenet uninstall
@@ -380,8 +383,8 @@ On Windows, `freenet uninstall` may leave the program folder `%LOCALAPPDATA%\Fre
 delete it by hand.
 
 The [Uninstall guide](/uninstall/) has the full per-platform manual-fallback snippets (Linux
-systemd, macOS launchd, Windows PowerShell) for when the binary is missing or broken, and the separate steps to
-[delete your data](/uninstall/#delete-your-data).
+systemd, macOS launchd, Windows PowerShell) for when the binary is missing or broken, and the
+separate steps to [delete your data](/uninstall/#delete-your-data).
 
 # Where does Freenet store data, and how do I limit what it uses? {#where-does-freenet-store-data}
 
