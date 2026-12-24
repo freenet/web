@@ -30,9 +30,9 @@ executes those rules. The network handles storage, routing and synchronization f
 Federated systems divide users among independently operated servers. This removes the single central
 operator but keeps the relationship between operator and user: an account belongs to one server,
 whose administrator can suspend it, block other servers, or shut the server down. On Freenet an
-identity is a cryptographic key held by the user. Moderation is a rule in an application's contract,
-so the owner of a chat room can remove a member from that room but has no authority over the
-infrastructure they share.
+identity is typically a cryptographic key held by the user. Moderation is a rule in an application's
+contract, so the owner of a chat room can remove a member from that room but has no authority over
+the infrastructure they share.
 
 ## Bluesky and the AT Protocol {#at-protocol}
 
@@ -41,8 +41,8 @@ servers. Timelines, reply threads and like counts are assembled by separate serv
 activity across the network. Anyone may operate such a service, but indexing the whole network
 requires substantial infrastructure, which limits who can do so in practice. Freenet has no
 component that must process the whole network's activity. Each peer hosts a small share of the
-state, and peers that subscribe to a contract also help to distribute it, so capacity grows with
-demand.
+state, and peers that subscribe to a contract also help to distribute it, so capacity is designed to
+grow with demand.
 
 ## Nostr {#nostr}
 
@@ -63,11 +63,11 @@ merged by the contract, and subscribers receive changes as they occur.
 ## Holochain {#holochain}
 
 Holochain resembles Freenet in using peers rather than servers and in validating data against
-application-defined rules. It differs in scope: each Holochain application forms a separate network
-hosted by its own participants, so the resources available to an application depend on its own
-adoption. Freenet applications share one network, and a new application can be hosted by peers that
-are already running. The application itself is also delivered over the network and opens in an
-ordinary web browser.
+application-defined rules. It differs in scope: each Holochain application forms its own network or
+networks, whose capacity comes from its participants and any hosting arranged for it. Freenet
+applications share one network, and a new application can be hosted by peers that are already
+running. The application itself is also delivered over the network and opens in an ordinary web
+browser, through the user's local peer.
 
 ## Veilid {#veilid}
 
@@ -87,34 +87,34 @@ offline.
 
 ## Ethereum and other blockchains {#blockchains}
 
-Blockchains place every transaction in a single global order. Ledgers require this, but its latency
-and cost are difficult to justify for messaging, publishing or collaboration, where two unrelated
-conversations have no need to agree on the order of their messages. Freenet provides eventual
-consistency separately for each contract: replicas converge without global consensus, transaction
-fees or a token.
+Ethereum and similar blockchains place every transaction in a single global order. This is
+reasonable for ledgers, but its latency and cost are difficult to justify for messaging, publishing
+or collaboration, where two unrelated conversations have no need to agree on the order of their
+messages. Freenet provides eventual consistency separately for each contract: replicas converge
+without global consensus, transaction fees or a token.
 
 ## Tor and I2P {#tor-and-i2p}
 
-Tor and I2P conceal who is communicating with whom. A hidden service still runs on a server, and
-becomes unavailable if that server is seized or switched off. Freenet addresses the complementary
-problem of providing a service without a server. It is
-[not an anonymity system](/about/faq/#does-freenet-provide-anonymity-like-tor-or-i2p).
+Tor and I2P conceal who is communicating with whom. A service reached through them still runs on
+servers chosen by its operator, and becomes unavailable if those are seized or switched off. Freenet
+addresses the complementary problem of providing a service without a server. It is [not an anonymity
+system](/about/faq/#does-freenet-provide-anonymity-like-tor-or-i2p).
 
 ## Hyphanet, the original Freenet {#hyphanet}
 
 Hyphanet is the original Freenet, begun by Ian Clarke in 1999 and renamed in 2023. It provides
-anonymous publication and retrieval of information. The current Freenet is a
-[ground-up redesign](/about/faq/#how-do-the-previous-and-current-versions-of-freenet-differ) for
-interactive applications. It retains small-world routing, adds mutable state governed by contracts,
-and leaves anonymity to the application layer.
+anonymous publication and retrieval of information. The current Freenet is a [ground-up
+redesign](/about/faq/#how-do-the-previous-and-current-versions-of-freenet-differ) for interactive
+applications. It retains small-world routing, adds shared mutable state whose rules are set by
+contracts, and leaves anonymity to the application layer.
 
 ## Limitations {#limitations}
 
 Freenet does not suit every application. It does not provide anonymity, and it does not support
-applications that require a single global order of transactions. State that no peer is using may be
-evicted, so the network should not be relied on for archival storage. Network-wide search is under
-development in [Atlas](/apps/#atlas). The network is still small, its behavior at much larger scale
-has yet to be measured, and there is no mobile application.
+applications that require a single global order of transactions. State that no peer is using may
+disappear from the network, which should not be relied on for archival storage. Search is at an
+early stage: a first version of [Atlas](/apps/#atlas) is live. The network is still small, its
+behavior at much larger scale has yet to be measured, and there is no mobile application.
 
 The [whitepaper](/whitepaper/) describes the design, its implementation status and its open problems
 in detail. Corrections to this page are welcome on
