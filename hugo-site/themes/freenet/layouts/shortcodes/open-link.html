@@ -352,25 +352,25 @@
     // Apps and link types that hold keys a visitor should keep on their own
     // peer. For these the "Use in your browser" option is replaced by the
     // reason, ?via=browser does not redirect, and the share-link maker never
-    // makes a browser link: try.freenet.org is for trying Freenet out, and
+    // makes a browser link: web.freenet.org is for trying Freenet out, and
     // anything stored there lives on a peer we host. Keyed by the app's web
     // container id, so a re-key of the app must update its entry here too.
     var LOCAL_ONLY = Object.create(null);
     // Ghost Key vault (freenet/ghostkeys, published-contract/contract-id.txt).
     LOCAL_ONLY["DLog47hEsrtuGT4N5XCeMBG45m4n1aWM89tBZXue2E1N"] =
       "This is the Ghost Key vault, so open it on your own peer. " +
-      "try.freenet.org is for trying Freenet out, and a Ghost Key kept there lives on a " +
+      "web.freenet.org is for trying Freenet out, and a Ghost Key kept there lives on a " +
       "peer we host instead of your computer.";
     var INVITATION_LOCAL_ONLY_REASON =
       "This link includes a personal invitation key, so open it on your own peer. " +
-      "try.freenet.org runs on a shared peer we host, and opening an invitation there " +
+      "web.freenet.org runs on a shared peer we host, and opening an invitation there " +
       "would keep your room key on that server instead of your computer.";
 
     // Returns true when `rest`'s query string (between '?' and any app '#')
     // carries an `invitation` parameter. River invitation links embed a
     // bearer private signing key (and, for private rooms, the room encryption
     // key), so they must open on the visitor's own peer rather than on the
-    // shared try.freenet.org demo peer.
+    // shared web.freenet.org demo peer.
     function hasInvitationParam(rest) {
       var qIdx = rest.indexOf("?");
       if (qIdx === -1) return false;
@@ -481,7 +481,7 @@
     // Everything after the id is opaque to this page: an app's own path,
     // query and nested fragment, copied verbatim from its local link. Aside
     // from inspecting query parameter names for `invitation` (to keep bearer
-    // invitation keys off try.freenet.org), it is forwarded verbatim and only
+    // invitation keys off web.freenet.org), it is forwarded verbatim and only
     // checked so it cannot make a browser (or the freenet:// handler, which
     // applies the same rules) treat it as something other than a sub-path of
     // the fixed prefix each destination button hard-codes.
@@ -499,7 +499,7 @@
     // this does not need to either). Left unchecked, `%2e%2e` would pass a
     // literal `"."`/`".."` comparison but still resolve as `..` once the
     // browser navigates the href, letting a path segment escape the fixed
-    // `/v1/contract/web/<id>/` prefix on the local and try.freenet.org
+    // `/v1/contract/web/<id>/` prefix on the local and web.freenet.org
     // buttons -- verified: `%2e%2e/<other-id>/` opens a DIFFERENT contract
     // than the one this page displays.
     function isDotSegment(segment) {
@@ -562,7 +562,7 @@
       return "http://127.0.0.1:7509/v1/contract/web/" + id + rest;
     }
     function buildTryUrl(id, rest) {
-      return "https://try.freenet.org/v1/contract/web/" + id + rest;
+      return "https://web.freenet.org/v1/contract/web/" + id + rest;
     }
     function buildSchemeUrl(id, rest) {
       // No `//`: in `freenet://<id>` the case-sensitive id is the URL host,
@@ -642,8 +642,8 @@
       var tryLink = document.getElementById("open-link-try");
       tryLink.textContent =
         primaryId === "open-link-opt-try"
-          ? "Open on try.freenet.org (no install needed)"
-          : "Use in your browser (try.freenet.org)";
+          ? "Open on web.freenet.org (no install needed)"
+          : "Use in your browser (web.freenet.org)";
     }
 
     // Default layout with no ?via= hint. The page never probes for a local
@@ -787,7 +787,7 @@
 
       // Populate and show the normal page BEFORE calling location.replace()
       // below, rather than redirecting first and rendering never. This does
-      // NOT fix the visible symptom of a slow or unreachable try.freenet.org
+      // NOT fix the visible symptom of a slow or unreachable web.freenet.org
       // -- verified: once `location.replace` is called, Chromium tears down
       // this document's rendering immediately regardless of what was drawn a
       // moment earlier (a blank tab while the navigation is pending, or its
@@ -796,9 +796,9 @@
       // behavior for ANY navigation to a slow or down destination --
       // clicking the ordinary "Use in your browser" button hits the exact
       // same limitation, since it's a normal link to the same host, and
-      // this page already discloses try.freenet.org can be "slow or busy
+      // this page already discloses web.freenet.org can be "slow or busy
       // sometimes". Fixing it for real would mean a reachability check of
-      // try.freenet.org before redirecting (this page makes no
+      // web.freenet.org before redirecting (this page makes no
       // requests of its own), which is not worth it for a rare case.
       // What this ordering DOES buy:
       // if the redirect is ever skipped or blocked by something outside
@@ -952,7 +952,7 @@
       // The pasted link's own hint is only a SUGGESTION for the first link
       // pasted in this session. Once a visitor has deliberately clicked
       // either radio themselves, that choice sticks for whatever they paste
-      // next -- otherwise pasting a try.freenet.org link after manually
+      // next -- otherwise pasting a web.freenet.org link after manually
       // choosing "already run Freenet" would silently snap back to
       // "for anyone" on every subsequent generate.
       if (parsed.viaHint === "browser" && !makerViaUserChosen) {

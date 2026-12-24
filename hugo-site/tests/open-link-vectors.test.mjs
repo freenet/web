@@ -169,7 +169,7 @@ for (const v of vectors) {
     const tryIt = el("open-link-try").href;
     const scheme = el("open-link-scheme").href;
     const want = "http://127.0.0.1:7509" + v.local_path;
-    const wantTry = "https://try.freenet.org" + v.local_path;
+    const wantTry = "https://web.freenet.org" + v.local_path;
     const rest = v.local_path.slice("/v1/contract/web/".length);
     if (local !== want) problem = `local button ${local} != ${want}`;
     else if (tryIt !== wantTry) problem = `try button ${tryIt} != ${wantTry}`;
@@ -208,7 +208,7 @@ let viaFailures = 0;
 for (const v of vectors) {
   const { shown, replacedTo } = runPage({ hash: "#" + v.raw, search: "?via=browser" });
   if (v.valid && !hasInvitationQuery(v.local_path)) {
-    const want = "https://try.freenet.org" + v.local_path;
+    const want = "https://web.freenet.org" + v.local_path;
     if (replacedTo !== want) {
       viaFailures++;
       console.error(
@@ -220,7 +220,7 @@ for (const v of vectors) {
     // open-link-missing instead, and a valid ?invitation= link shows
     // open-link-valid in local-only mode. The invariant for `via=browser`
     // here is that invalid vectors and local-only ?invitation= links never
-    // redirect to try.freenet.org.
+    // redirect to web.freenet.org.
     viaFailures++;
     console.error(
       `FAIL via=browser ${JSON.stringify(v.raw.slice(0, 80))} (${v.note}): must never redirect ` +
@@ -265,7 +265,7 @@ for (const v of vectors) {
 }
 console.log(`${makerCases} maker vectors, ${makerFailures} failures`);
 
-// --- Local-only apps (the Ghost Key vault): no try.freenet.org option, a
+// --- Local-only apps (the Ghost Key vault): no web.freenet.org option, a
 // note saying why instead, no ?via=browser redirect, and no browser link from
 // the maker. Driven through a hashchange to an ordinary id too, since every
 // one of these must be reset when the page moves off the vault. ---
@@ -300,7 +300,7 @@ let localOnlyFailures = 0;
   );
   check(!tryHidden(runPage({ hash: "#" + OTHER + "/" }).el), "try option hidden for an ordinary id");
 
-  // ?via=browser must not send the vault to try.freenet.org, but must still
+  // ?via=browser must not send the vault to web.freenet.org, but must still
   // redirect an ordinary id reached by hashchange from it.
   const via = runPage({ hash: "#" + VAULT + "/", search: "?via=browser" });
   check(via.replacedTo === null, `via=browser redirected the vault to ${via.replacedTo}`);
@@ -318,7 +318,7 @@ let localOnlyFailures = 0;
     `via=browser primary after leaving the vault is ${primaryOf(via.el)}`,
   );
   check(
-    via.replacedTo === `https://try.freenet.org/v1/contract/web/${OTHER}/`,
+    via.replacedTo === `https://web.freenet.org/v1/contract/web/${OTHER}/`,
     `via=browser after leaving the vault redirected to ${via.replacedTo}`,
   );
 
@@ -374,7 +374,7 @@ let localOnlyFailures = 0;
   // Invitation links (?invitation=, &invitation=, mixed-case, percent-encoded,
   // bare/empty values, malformed UTF-8 before &invitation=, or followed by #)
   // carry bearer private keys and must be treated as local-only on any
-  // contract id: try.freenet.org hidden, note shown, local primary, quickstart
+  // contract id: web.freenet.org hidden, note shown, local primary, quickstart
   // secondary, ?via=browser blocked, and maker refuses a browser link.
   const MOBILE_UA =
     "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36";
@@ -434,7 +434,7 @@ let localOnlyFailures = 0;
   );
 
   // Explicit ?via=app and ?via=local keep their requested primary while still
-  // hiding try.freenet.org and displaying the local-only note.
+  // hiding web.freenet.org and displaying the local-only note.
   const appInv = runPage({ hash: "#" + OTHER + "/?invitation=abc123", search: "?via=app" });
   check(primaryOf(appInv.el) === "open-link-opt-scheme", `via=app invitation primary ${primaryOf(appInv.el)}`);
   check(tryHidden(appInv.el) && noteShown(appInv.el), "via=app invitation must hide try and show note");
@@ -469,7 +469,7 @@ let localOnlyFailures = 0;
   check(invViaNav.replacedTo === null, "via=browser invitation initially redirected");
   invViaNav.navigate("#" + OTHER + "/?room=publicroom");
   check(
-    invViaNav.replacedTo === `https://try.freenet.org/v1/contract/web/${OTHER}/?room=publicroom`,
+    invViaNav.replacedTo === `https://web.freenet.org/v1/contract/web/${OTHER}/?room=publicroom`,
     `via=browser after leaving invitation redirected to ${invViaNav.replacedTo}`,
   );
 
@@ -496,7 +496,7 @@ let localOnlyFailures = 0;
     );
     const pNonVia = runPage({ hash: "#" + OTHER + nonInvRest, search: "?via=browser" });
     check(
-      pNonVia.replacedTo === `https://try.freenet.org/v1/contract/web/${OTHER}${nonInvRest}`,
+      pNonVia.replacedTo === `https://web.freenet.org/v1/contract/web/${OTHER}${nonInvRest}`,
       `via=browser did not redirect non-invitation ${nonInvRest}: ${pNonVia.replacedTo}`,
     );
   }
@@ -553,7 +553,7 @@ let layoutFailures = 0;
   const primaryOf = (el) => el("open-link-primary-slot").lastAppended?.id;
   const secondaryOf = (el) => el("open-link-secondary-slot").lastAppended?.id;
   const H = "#" + OTHER + "/?room=abc";
-  const TRY = `https://try.freenet.org/v1/contract/web/${OTHER}/?room=abc`;
+  const TRY = `https://web.freenet.org/v1/contract/web/${OTHER}/?room=abc`;
   const DESKTOP = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36";
   const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36";
   const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148";
@@ -586,9 +586,23 @@ let layoutFailures = 0;
   check(secondaryOf(p.el) === "open-link-opt-local", `desktop: secondary ${secondaryOf(p.el)}`);
   check(p.el("open-link-try").href === TRY, `try href ${p.el("open-link-try").href}`);
   check(
-    p.el("open-link-try").textContent === "Open on try.freenet.org (no install needed)",
+    p.el("open-link-try").textContent === "Open on web.freenet.org (no install needed)",
     `try label ${p.el("open-link-try").textContent}`,
   );
+  // Not the main action: the shorter label, still naming the same host.
+  const secondaryTry = runPage({ hash: H, search: "?via=local" }).el("open-link-try");
+  check(
+    secondaryTry.textContent === "Use in your browser (web.freenet.org)",
+    `secondary try label ${secondaryTry.textContent}`,
+  );
+  // The two local-only explanations name the host the visitor is kept off.
+  for (const rest of [VAULT + "/", OTHER + "/?invitation=abc"]) {
+    const note = runPage({ hash: "#" + rest }).el("open-link-local-only").textContent;
+    check(
+      note.includes("web.freenet.org") && !note.includes("try.freenet.org"),
+      `local-only note for ${rest}: ${note}`,
+    );
+  }
 
   // Mobile and tablets: hosted demo primary, local option not promoted.
   for (const [name, ua, touch] of [

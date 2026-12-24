@@ -218,7 +218,7 @@ The vault runs inside your peer, not on a website, so its address is on your own
 [`http://127.0.0.1:7509/v1/contract/web/DLog47hEsrtuGT4N5XCeMBG45m4n1aWM89tBZXue2E1N/`](http://127.0.0.1:7509/v1/contract/web/DLog47hEsrtuGT4N5XCeMBG45m4n1aWM89tBZXue2E1N/).
 Bookmark it if you use Ghost Keys regularly.
 
-Keep your Ghost Keys on your own peer rather than on [try.freenet.org](/try/). That hosted peer is
+Keep your Ghost Keys on your own peer rather than on [web.freenet.org](/try/). That hosted peer is
 for trying Freenet out, and a key kept there lives on a machine we run instead of yours.
 
 For developers, everything is open source:

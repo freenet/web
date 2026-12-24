@@ -1,8 +1,7 @@
 // Runs the invitation button's own script and checks which River address it
-// opens. River on web.freenet.org links to /try/?host=web.freenet.org, and the
-// visitor must go back to that hostname: the browser keeps a separate access
-// key per hostname, so opening River on the other one joins the room under a
-// second identity.
+// opens. /try/ always opens web.freenet.org. River links to /try/ with ?host=
+// set to the hostname it was loaded from, which can still be the hosted peer's
+// older name, try.freenet.org: that must lead to web.freenet.org too.
 //
 // Usage: node hugo-site/tests/try-invite-host.test.mjs
 
@@ -83,15 +82,14 @@ async function clickInvite(page, search) {
 
 const TRY = "content/try/_index.md";
 const QUICKSTART = "content/quickstart/_index.md";
-const onTry = "https://try.freenet.org";
 const onWeb = "https://web.freenet.org";
 const onLocal = "http://localhost:7509";
 
 const cases = [
-  [TRY, "", onTry],
+  [TRY, "", onWeb],
   [TRY, "?host=web.freenet.org", onWeb],
   [TRY, "?utm_source=x&host=web.freenet.org", onWeb],
-  [TRY, "?host=try.freenet.org", onTry],
+  [TRY, "?host=try.freenet.org", onWeb],
   // The address carries an invitation key, so any other host is ignored.
   ...[
     "",
@@ -106,7 +104,7 @@ const cases = [
     " web.freenet.org",
     "localhost:7509",
     "constructor",
-  ].map((host) => [TRY, `?host=${encodeURIComponent(host)}`, onTry]),
+  ].map((host) => [TRY, `?host=${encodeURIComponent(host)}`, onWeb]),
   // Quickstart opens the visitor's own peer whatever the link says.
   [QUICKSTART, "", onLocal],
   [QUICKSTART, "?host=web.freenet.org", onLocal],

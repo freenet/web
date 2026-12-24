@@ -10,11 +10,12 @@ same page, [freenet.org/open](/open/), instead of a per-app landing page.
 
 Don't want to build the URL by hand? Visit [freenet.org/open](/open/) with nothing after it (no
 `#`), and it doubles as a small tool. Paste any Freenet link: your app's own local link, a
-`try.freenet.org` link, a `freenet:` or `freenet://` link, or an existing freenet.org/open link.
-Pick who it's for, and copy the result. It runs entirely in your browser; nothing you paste is sent
-anywhere. Pasting a `try.freenet.org` link, or an existing freenet.org/open link that already has
-`?via=browser`, pre-selects "for anyone" as a convenience; every other input defaults to "for people
-who already run Freenet" until you choose otherwise.
+`web.freenet.org` link (or one with its older name, `try.freenet.org`), a `freenet:` or `freenet://`
+link, or an existing freenet.org/open link. Pick who it's for, and copy the result. It runs entirely
+in your browser; nothing you paste is sent anywhere. Pasting a link with either of those two
+hostnames, or an existing freenet.org/open link that already has `?via=browser`, pre-selects "for
+anyone" as a convenience; every other input defaults to "for people who already run Freenet" until
+you choose otherwise.
 
 ---
 
@@ -59,7 +60,7 @@ click, not a row of equally-weighted unknowns. The four possible buttons are:
 - **Open in my Freenet (this computer)** (shown under the primary button on desktop, under "Other ways to open" on phones and tablets): the target on the visitor's own local peer
   (`http://127.0.0.1:7509/v1/contract/web/<contract-id>/...`), for anyone who already has Freenet
   installed and running.
-- **Use in your browser**: the same target on `try.freenet.org`, a peer we host, for anyone who
+- **Use in your browser**: the same target on `web.freenet.org`, a peer we host, for anyone who
   wants to look without installing anything. It's a single shared demo peer, so it can be slow or
   busy under load. See the `?via=browser` section below for the tradeoff this implies for
   higher-traffic sharing. Apps and links that carry keys a visitor should keep on their own peer
@@ -80,7 +81,7 @@ a dead end.
 
 ## Choosing the primary button: `?via=`
 
-By default the primary button is the hosted **Open on try.freenet.org** option. The page never probes
+By default the primary button is the hosted **Open on web.freenet.org** option. The page never probes
 for a local node (Chrome would show a permission prompt for that), so it cannot tell whether
 Freenet is installed. If your audience mostly doesn't, for example a link posted to
 Facebook or a general audience, add `?via=` before the `#`:
@@ -90,12 +91,12 @@ https://freenet.org/open?via=browser#<contract-id>/<path>?<query>#<app-fragment>
 ```
 
 - **`?via=browser`**: skips the page entirely. Once the link validates, the page immediately
-  redirects to the `try.freenet.org` target with no click needed, since that destination is a plain
+  redirects to the `web.freenet.org` target with no click needed, since that destination is a plain
   `https://` page and always reachable, so no separate landing page is needed to explain it. Plain
   https is not the `freenet:` scheme, so this redirect doesn't need a user gesture, and it only
   fires once the fragment has already validated. An invalid link never redirects; it shows the
   normal "looks broken" page instead. This is what the Facebook-audience case above wants. Since
-  `try.freenet.org` is one shared peer, this suits occasional or small-audience sharing rather than
+  `web.freenet.org` is one shared peer, this suits occasional or small-audience sharing rather than
   a high-traffic post. [freenet-core#5773](https://github.com/freenet/freenet-core/issues/5773)
   tracks scaling it up. A `LOCAL_ONLY` app (such as the Ghost Key vault) or any `?invitation=` link
   never redirects: the page shows **Open in my Freenet (this computer)** and **Get Freenet** with a
@@ -113,7 +114,7 @@ https://freenet.org/open?via=browser#<contract-id>/<path>?<query>#<app-fragment>
 word, never the target: the contract id, path and app fragment stay in the URL fragment exactly as
 before, so freenet.org still never learns what any particular visitor opens. `via` doesn't create
 any new destination either; it only picks among the same three prefixes (`127.0.0.1:7509`,
-`try.freenet.org`, `freenet:`) the page already uses.
+`web.freenet.org`, `freenet:`) the page already uses.
 
 ## What it doesn't do
 

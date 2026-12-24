@@ -155,29 +155,21 @@ document.addEventListener('DOMContentLoaded', function() {
     // Windows resolves "localhost" to ::1 (reachable) while the literal IPv4
     // address is refused. localhost is reachable on every platform.
     // Default base is the user's LOCAL peer (post-install, quickstart flow); the
-    // try page passes base="https://try.freenet.org/.../" for the no-install demo.
+    // try page passes base="https://web.freenet.org/.../" for the no-install demo.
     // Read from the button's data attribute (HTML-attr escaping is well-defined;
     // avoids the JS-context double-escaping Hugo does inside <script>).
     const getInviteBtn = document.getElementById('get-invite-btn');
-    let riverBaseUrl = getInviteBtn.getAttribute('data-river-base');
+    const riverBaseUrl = getInviteBtn.getAttribute('data-river-base');
 
     // Hosted demo (/try/) joins in one click: mint, then navigate straight into
     // River. Quickstart stays two-step (opens the LOCAL peer in a new tab and
     // shows the raw code for riverctl users).
     const oneClick = getInviteBtn.getAttribute('data-one-click') === '1';
 
-    // Our hosted peer has two hostnames, and the browser keeps a separate access
-    // key for each. River links here with ?host=<its own hostname> so the visitor
-    // returns to the one they started on instead of joining under a second
-    // identity. The River URL carries an invitation key: accept only these exact
-    // names, never another host.
-    const hostedRiverHosts = ['web.freenet.org', 'try.freenet.org'];
-    const requestedHost = new URLSearchParams(window.location.search).get('host');
-    if (oneClick && hostedRiverHosts.includes(requestedHost)) {
-        const url = new URL(riverBaseUrl);
-        url.host = requestedHost;
-        riverBaseUrl = url.href;
-    }
+    // River links here with ?host=<the hostname it was loaded from>. It is ignored
+    // on purpose: every visitor goes to web.freenet.org, including those who came
+    // from its older name, try.freenet.org. The River URL carries an invitation
+    // key, so never build it from the query string.
 
     const inviteForm = document.getElementById('invite-form');
     const inviteResult = document.getElementById('invite-result');
