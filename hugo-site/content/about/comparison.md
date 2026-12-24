@@ -1,151 +1,113 @@
 ---
-title: "How Freenet Compares"
+title: "Why Freenet and Not...?"
 date: 2026-12-23
 draft: false
 type: "page"
 description:
-  "Why Freenet and not Nostr, Bluesky, Matrix, Holochain, IPFS, Ethereum, Veilid, Pear, Tor or
-  Hyphanet? A short, honest answer for each."
+  "How Freenet differs from Mastodon, Matrix, Bluesky, Nostr, IPFS, Holochain, Veilid, Pear,
+  Ethereum, Tor and Hyphanet."
 aliases:
   - /compare/
 ---
 
-Freenet is one peer-to-peer network that runs many apps. You install it once and open apps in your
-browser. The apps and their shared data live on the peers of everyone taking part, so app makers
-don't have to run a server. Each piece of shared data is controlled by a
-[contract](/build/manual/components/contracts/), a small program that decides which changes are
-valid and how to merge changes made at the same time. Your keys stay on your own device; shared data
-is public unless the app encrypts it.
+Whoever runs the server decides who may use it, what they may say, and how long it stays up. That
+power comes from the architecture, whatever the operator's intentions. So the question to ask of any
+decentralized system is: **who still has to run a server?**
 
-Many projects share some of these goals. Here is why you might pick Freenet over each of them, and
-when you shouldn't.
+Servers exist because they do useful work. They keep data available while its author is offline,
+check that changes are legitimate, and combine changes made by different people. Most alternatives
+spread the servers among more owners, or replace only part of that work. Freenet hands the work
+itself to the computers of the people using the network. Each app's rules are small programs called
+[contracts](/build/manual/components/contracts/), and every computer holding the app's data runs
+them, so you don't have to trust the computer that gave you a copy.
 
-[Nostr](#nostr) · [Bluesky](#at-protocol) · [Matrix and Mastodon](#federated) ·
-[Holochain](#holochain) · [IPFS](#ipfs) · [Ethereum](#blockchains) · [Veilid](#veilid) ·
-[Pear](#pear) · [Tor and I2P](#tor-and-i2p) · [Hyphanet](#hyphanet) ·
-[When Freenet is the wrong choice](#when-not-freenet)
+[Mastodon and Matrix](#federated) · [Bluesky](#at-protocol) · [Nostr](#nostr) · [IPFS](#ipfs) ·
+[Holochain](#holochain) · [Veilid](#veilid) · [Pear](#pear) · [Ethereum](#blockchains) ·
+[Tor and I2P](#tor-and-i2p) · [Hyphanet](#hyphanet) · [Freenet's limits](#limits)
+
+## Mastodon and Matrix {#federated}
+
+**Federation lets you choose your ruler. Freenet doesn't have one.** If centralized social media is a
+dictatorship, federation is feudalism: many lords, each with their own territory. Your account
+belongs to one server, whose administrator can suspend you, cut off other servers, or shut down. On
+Freenet your identity is a key you hold. A room's owner can still throw you out of that room, but
+nobody can throw you off the network.
+
+## Bluesky {#at-protocol}
+
+**Being allowed to run a competing service is not the same as being able to afford one.** Bluesky's
+AT Protocol lets you take your identity and posts to a new host, which is a real advance on
+Mastodon. But the timelines, reply threads and like counts you see come from services that index
+activity across the network, and doing that for everyone takes serious infrastructure. On Freenet, a
+peer carries only the data it has a use for or is asked to host, and the more people want something,
+the more computers there are to share the load.
 
 ## Nostr {#nostr}
 
-[Nostr](https://github.com/nostr-protocol/nostr) users sign their posts with their own keys and send
-them to relays, which are servers that anyone can run. No single relay can silence you, but somebody
-has to run and pay for each one, each sets its own rules, and your readers' apps have to work out
-which ones you use. Freenet has no relays to choose: the network finds and hosts data by its
-address. Some relays also enforce rules, such as who belongs to a group, but that depends on the
-relay. A Freenet contract's rules travel with the data, so every peer that holds it checks them.
-
-**Choose Nostr if** you want a social network with an established community and nothing to install.
-
-## Bluesky and the AT Protocol {#at-protocol}
-
-The [AT Protocol](https://atproto.com/), which Bluesky is built on, lets you move your account and
-posts from one host to another. It still runs on servers: hosts store your data, and larger services
-gather everyone's data to build feeds and search. You can change operators, but you can't do without
-them. Freenet stores and syncs data on its users' computers, so there is no hosting operator to
-change, though it has no built-in equivalent of those network-wide feeds and search.
-
-**Choose the AT Protocol if** you are building a large public social app that needs network-wide
-search, counts and feeds today.
-
-## Matrix and Mastodon {#federated}
-
-[Matrix](https://matrix.org/) and [Mastodon](https://joinmastodon.org/) are federated: many
-independent servers talk to each other. That is a real improvement on a single company, but your
-account lives on one server, and its administrator can suspend it or shut the server down. On
-Freenet your identity is a key you hold, and no server holds your account. A new peer uses a public
-gateway only to find its way into the network.
-
-**Choose Matrix or Mastodon if** you want mature apps, or your organization wants to run and
-moderate its own server.
-
-## Holochain {#holochain}
-
-[Holochain](https://www.holochain.org/) is one of the closest projects to Freenet: it is
-peer-to-peer, has no global ledger, and has peers check data against each app's rules. The main
-difference is who keeps an app alive. Each Holochain app forms its own separate network, hosted by
-the people who use that app, so a new or small app usually has few computers behind it. All Freenet
-apps share one network, so even a new app, while in use, can be hosted by peers whose owners have
-never heard of it. Freenet also delivers the app itself over the network, so opening one is like
-visiting a web page.
-
-**Choose Holochain if** you want each community to run its own self-contained network, with a signed
-history of what each member did.
+**Nostr frees your identity from the server, but not your data.** You sign posts with your own key,
+then depend on relays to store and deliver them. Relays are servers: someone pays for each one, and
+its operator decides what to keep. Using several helps, but you are still relying on several
+operators. Freenet has no relays to pick. The network itself finds, stores and updates the data, and
+an app's rules apply wherever that data goes instead of varying from relay to relay.
 
 ## IPFS {#ipfs}
 
-[IPFS](https://ipfs.tech/) finds files by a hash of their contents, which suits data that never
-changes. Its naming system, IPNS, can point a fixed name at a new version, but the holder of one key
-decides what that version is. Anything many people edit at once, such as a chat room, needs another
-system on top. On Freenet, changing data is the starting point: many people can update the same
-contract, subscribers see changes as they happen, and the contract merges them.
+**IPFS is built for files. Freenet is built for apps.** IPFS names data by its hash, which works
+beautifully for a photograph and badly for a conversation, because every new message changes the
+hash. Freenet hashes the *rules* instead of the data. A chat room keeps one permanent address while
+its contents change many times a minute, and everyone subscribed sees each change as it happens.
 
-**Choose IPFS if** you are distributing files or datasets and can arrange for someone to keep them
-pinned.
+## Holochain {#holochain}
 
-## Ethereum and other blockchains {#blockchains}
-
-[Ethereum](https://ethereum.org/) puts every transaction into a single global order. Money needs
-that, because it stops the same coin being spent twice, but it makes every write slower and charges
-a fee for it. A chat message or a document edit doesn't need the whole world to agree on its order.
-Freenet only needs the copies of each contract to end up the same, so there is no block to wait for,
-no fee, and no token.
-
-**Choose a blockchain if** you need to transfer scarce assets or have everyone agree on what
-happened first. Freenet does not provide that by itself.
+**On Holochain, every app has to build its own network. On Freenet, every app joins the same one.**
+Holochain also uses peers rather than servers, and also checks data against each app's rules. But
+each app is a separate network kept alive by its own users, so a new app starts with almost nobody
+to host it. A new Freenet app can use peers that are already there, and opening it is like visiting
+a web page.
 
 ## Veilid {#veilid}
 
-[Veilid](https://veilid.com/) is a peer-to-peer framework that developers build into their apps,
-with private routing to hide users' IP addresses. Its shared storage uses a fixed set of rules: each
-slot in a record has one designated writer, and the newest version wins. Freenet lets each app
-supply its own rules for who may write and how changes combine, and it hosts whole apps that you
-open in a browser.
-
-**Choose Veilid if** hiding who is talking to whom matters most, or you are building a private
-messenger for phones.
+**Veilid gives apps a place to store data. Freenet also runs their rules.** In Veilid's shared
+storage, each slot has one assigned writer and the newest version wins. Anything richer, such as
+moderating a room or merging edits, is left to the app on each user's device. A Freenet contract can
+express those rules directly, and the peers storing the data enforce them.
 
 ## Pear {#pear}
 
-[Pear](https://pears.com/), built on Hypercore, connects users' devices directly and distributes
-apps from peer to peer. To keep data reachable when its users are offline, someone has to arrange an
-always-on helper, such as a "blind peer" that stores the data without being able to read it. Freenet
-copies data to other peers automatically while people are using it, so you can usually catch up on a
-conversation even when everyone else in it is offline.
+**With Pear, keeping data online is your problem. With Freenet, it's the network's.** Pear connects
+users' devices directly, so when they are all switched off, their data is unreachable unless someone
+has arranged an always-on machine to hold it. Freenet copies data to other peers as a matter of
+course. Everyone in a conversation can go to bed, and it is still there for whoever wakes up first.
 
-**Choose Pear if** devices should talk directly to each other, as in video calls or large file
-transfers.
+## Ethereum and other blockchains {#blockchains}
+
+**Two unrelated conversations don't need to agree on which message came first.** A blockchain puts
+every transaction into one agreed order. That is worth the cost for money, and a waste for almost
+everything else people do online. Freenet only requires that copies of the same data end up
+matching, so there are no fees, no tokens, and no waiting for a block.
 
 ## Tor and I2P {#tor-and-i2p}
 
-[Tor](https://www.torproject.org/) and [I2P](https://i2p.net/) solve a different problem. They hide
-who is talking to whom, but the site at the other end usually still runs on somebody's server, and
-if that server goes, so does the site. Freenet removes the server, but it does not promise to hide
-you.
-
-**Choose Tor or I2P if** you need anonymity. Freenet [is not an anonymity
-system](/about/faq/#does-freenet-provide-anonymity-like-tor-or-i2p) and should not be used as one.
+**Tor can hide a server. Freenet removes the need for one.** An onion site still lives on somebody's
+machine, and when that machine is seized or switched off, the site is gone. Tor and I2P protect who
+you are, while Freenet protects what you build from being taken down. Freenet
+[does not make you anonymous](/about/faq/#does-freenet-provide-anonymity-like-tor-or-i2p).
 
 ## Hyphanet, the original Freenet {#hyphanet}
 
-[Hyphanet](https://www.hyphanet.org/) is the software that was called Freenet until 2023, and Ian
-Clarke started both. It is built for publishing and communicating anonymously, through static sites,
-file sharing and forums. Today's Freenet is a new design that puts live, interactive web apps first,
-and it gave up built-in anonymity along the way. The FAQ covers [the
-differences](/about/faq/#how-do-the-previous-and-current-versions-of-freenet-differ) in more detail.
+**The original Freenet was a decentralized hard drive. Today's is a decentralized computer.** Ian
+Clarke started both. The original, renamed Hyphanet in 2023, is designed for publishing and
+retrieving information anonymously. The new Freenet was
+[redesigned from scratch](/about/faq/#how-do-the-previous-and-current-versions-of-freenet-differ) to
+run live, interactive apps in your browser, and leaves anonymity to the apps built on it.
 
-**Choose Hyphanet if** you want to publish, read or talk anonymously, or to connect only through
-people you know.
+## Freenet's limits {#limits}
 
-## When Freenet is the wrong choice {#when-not-freenet}
+Freenet is not the answer to everything. It doesn't provide anonymity, and it isn't suited to
+ledgers that need one agreed order of transactions. Peers eventually drop data nobody uses, so it is
+not an archive. Searching across everything on the network is still being built, in a project called
+[Atlas](/apps/#atlas). The network is still small, and there is no mobile app yet.
 
-- **You need anonymity.** Use Tor, I2P or Hyphanet.
-- **You need one agreed order of events**, as with money. Use a blockchain or a conventional
-  database.
-- **You need guaranteed storage.** Peers drop data that nobody is using, so keep your own copy of
-  anything you can't lose.
-- **You need a phone app.** Freenet runs on Windows, macOS and Linux, and has no mobile app yet.
-- **You need something proven at large scale.** Freenet works today, but its network is still small.
-
-The [whitepaper](/whitepaper/) explains the design and its open problems in full. If we have
-described a project unfairly, or it has changed, please [tell
-us](https://github.com/freenet/web/issues).
+The [whitepaper](/whitepaper/) explains how it all works. The quickest way to judge for yourself is
+to [try River](/try/), our group chat. If we have something wrong about another project, please
+[tell us](https://github.com/freenet/web/issues).
