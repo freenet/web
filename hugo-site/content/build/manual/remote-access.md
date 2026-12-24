@@ -52,9 +52,7 @@ you control. Two settings together let those devices use the node's API:
 - **`allowed-source-cidrs`** lists the address ranges allowed to connect, on top of
   the private ranges that are always allowed. Tailscale gives devices IPv4
   addresses in `100.64.0.0/10`, which is not one of those, so you have to add it.
-  Narrower is safer: `["100.64.1.5/32", "100.64.1.9/32"]` allows only the node's own
-  machine and one other device. Include the node's own address, or programs on that
-  machine are refused when they use it.
+  An overlay that uses ordinary private addresses, such as `10.x.x.x`, needs no entry.
 
 There are two ways to set them. The examples use `100.64.1.5` as the node's own
 overlay address; replace it with yours (`tailscale ip -4` prints it).
@@ -62,8 +60,8 @@ overlay address; replace it with yours (`tailscale ip -4` prints it).
 | | Listen on the overlay address | Listen on every interface |
 | --- | --- | --- |
 | Where you set it | `config.toml` | A flag or environment variable, on every start |
-| Works with | Any install | The Linux service, or a node you start yourself |
-| Who can connect | Devices on the overlay | Devices on the overlay and on your LAN |
+| Works with | Any install outside Docker | The Linux service, or a node you start yourself |
+| Who can connect | Devices on the overlay, but it is not a firewall (see below) | Devices on the overlay and on your LAN |
 | `http://127.0.0.1:7509/` on the node's own machine | Stops working | Keeps working |
 
 ### Listen on the overlay address
@@ -78,15 +76,24 @@ ws-api-address = "100.64.1.5"
 allowed-source-cidrs = ["100.64.0.0/10"]
 ```
 
-These are top-level settings. If you put them under a `[ws-api]` heading, the node
-ignores them without an error and removes them from the file.
+Put them above any `[section]` heading in the file. Under a heading such as
+`[ws-api]`, the node ignores them without an error and removes them from the file.
 
-Two things change on the node's own machine:
+Before you choose this method, know that:
 
-- The API no longer listens on `127.0.0.1`. Local browsers and tools have to use
-  `http://100.64.1.5:7509/` too, and the SSH tunnel in Option 1 stops working.
-- The overlay has to be up before Freenet starts. If the address does not exist
-  yet, the node exits with an error instead of starting.
+- **It is not a firewall.** Other devices on your LAN do not normally reach the
+  overlay address, but someone on the same network can route traffic to it, and the
+  node accepts LAN addresses. On a network you do not trust, add a firewall rule that
+  allows port 7509 only from the overlay interface.
+- **The API no longer listens on `127.0.0.1`.** On the node's own machine, browsers and
+  tools have to use `http://100.64.1.5:7509/` too. The SSH tunnel in Option 1,
+  `freenet://` links, and the dashboard item in the macOS and Windows menus stop
+  working.
+- **The overlay has to be up before Freenet starts.** If the address does not exist
+  yet, the node exits with an error. The Linux service retries a few times and may
+  then stay stopped. Once the overlay is up, run
+  `systemctl --user reset-failed freenet` and `systemctl --user start freenet` (with
+  `sudo systemctl` instead of `systemctl --user` for a system-wide install).
 
 ### Listen on every interface
 
@@ -126,6 +133,9 @@ To allow several ranges, separate them with commas or repeat the flag. IPv6 rang
 work too, but Tailscale's own (`fd7a:115c:a1e0::/48`) is private address space and
 is already allowed.
 
+The node saves the allowed ranges in `config.toml`. To undo this setup, delete the
+`allowed-source-cidrs` line there as well as the settings above.
+
 ### Check that it works
 
 Open `http://100.64.1.5:7509/` on the other device.
@@ -134,6 +144,8 @@ Open `http://100.64.1.5:7509/` on the other device.
   loopback. Check `ws-api-address`, then any firewall on the node's machine.
 - **"Only local network connections are allowed":** the node is reachable, but the
   device's address is not in `allowed-source-cidrs`.
+- **"Host header not allowed for this node":** you opened the node by name, such as a
+  Tailscale `ts.net` name. Use its IP address instead.
 
 > ℹ️ **Browser apps still need a localhost origin.** With this option you open
 > the node at its overlay IP (for example `http://100.64.1.5:7509/`), which is
@@ -147,10 +159,14 @@ Open `http://100.64.1.5:7509/` on the other device.
 
 Once the API listens beyond loopback, it accepts every private address: RFC 1918,
 link-local, and IPv6 ULA. `allowed-source-cidrs` only **extends** that check. It
-never narrows it, so it cannot keep your LAN out. Used as a flag or environment
+never narrows it, so it cannot keep your LAN out, and you should not rely on it to
+pick out particular devices on the overlay. On Tailscale, a device you left off the list can still
+connect over IPv6 when the API listens on every interface, because Tailscale's IPv6
+addresses are private. To let in only some devices, use Tailscale's access controls or
+a firewall on the node's machine. Used as a flag or environment
 variable without `ws-api-address`, it also makes the API listen on every interface.
 
-It is never a substitute for one of:
+The allowlist is never a substitute for one of:
 
 - binding the API to a private interface you control, or
 - running the API behind a VPN, SSH tunnel, or authenticated reverse proxy.
