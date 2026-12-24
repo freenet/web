@@ -96,7 +96,8 @@ ls -d /etc/systemd/system/freenet.service /etc/sv/freenet /etc/runit/sv/freenet 
   Without `sudo` the command cannot remove the service, and stops with an error. The `uninstall.sh`
   fallback does not remove a system-wide service either, but it prints the commands that do.
 - **It prints nothing** (a user service, or no service): run `freenet uninstall` without `sudo`.
-  Under `sudo` it would act on root's files instead of yours.
+  Under `sudo` it would act on root's files instead of yours. If you started Freenet by hand or with
+  the installer's loop, press Ctrl+C in that terminal first, because uninstalling does not stop it.
 
 If `freenet` isn't on your PATH, call it by full path: `~/.local/bin/freenet uninstall`.
 
@@ -117,15 +118,17 @@ sudo systemctl daemon-reload
 ```
 
 For `/etc/sv/freenet` (runit). If your path is `/etc/runit/sv/freenet`, as on Artix, use that in
-both places. The pause gives runit time to let go of the service:
+both places. The first command waits for the peer to stop, and the pause gives runit time to let go
+of the service:
 
 ```bash
-sudo sv down /etc/sv/freenet
+sudo sv -w 40 down /etc/sv/freenet
 sudo rm -f /var/service/freenet /run/runit/service/freenet /etc/service/freenet /service/freenet
 sleep 6 && sudo rm -rf /etc/sv/freenet
 ```
 
-For `/etc/init.d/freenet` (OpenRC), with `doas` if you have no `sudo`:
+For `/etc/init.d/freenet` (OpenRC), with `doas` if you have no `sudo`. Skip this if you wrote that
+script yourself:
 
 ```bash
 sudo rc-service freenet stop
@@ -182,3 +185,6 @@ Remove-Item -Recurse -Force "$env:APPDATA\The Freenet Project Inc\Freenet" -Erro
 rm -rf ~/.local/share/freenet ~/.config/freenet \
        ~/.cache/freenet ~/.local/state/freenet
 ```
+
+A runit or OpenRC service also keeps logs in `/var/log/freenet`. Delete them with
+`sudo rm -rf /var/log/freenet`.

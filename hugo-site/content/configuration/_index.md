@@ -95,8 +95,9 @@ Use the same operating system on both computers. Keep your copy, the old compute
    (in the River desktop app, **Settings > Identity > Import identity**). Importing a room that is
    already there replaces your identity from the old computer.
 
-If the Linux service runs as another user (`User=` in `freenet.service`), the data folder is in that
-user's home folder, and the restored files must belong to that user.
+If the Linux service runs as another user (`User=` in `freenet.service`, or `SERVICE_USER=` in
+`/etc/sv/freenet/run` for runit and `/etc/freenet/openrc-supervisor` for OpenRC), the data folder is
+in that user's home folder, and the restored files must belong to that user.
 
 ### Keep Freenet off on the old computer
 
