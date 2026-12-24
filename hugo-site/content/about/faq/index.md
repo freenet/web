@@ -352,15 +352,17 @@ copy safe: it contains your private keys.
 
 # How do I uninstall Freenet? {#how-do-i-uninstall-freenet}
 
-Run:
+If you only want a newer version, don't uninstall: install it over the old one, and your rooms and
+keys stay in place. To remove Freenet, run:
 
 ```bash
 freenet uninstall
 ```
 
-This stops the service, removes the `freenet` and `fdev` binaries, and (with confirmation) deletes
-your data, config, cache, and logs. Pass `--purge` to skip the confirmation, or `--keep-data` to
-preserve all of them.
+This stops the service and removes the `freenet` and `fdev` binaries, then asks whether to delete
+your data, config, cache, and logs too. Press Enter to keep them. Answering `y`, or passing
+`--purge`, permanently destroys your keys and River rooms, so
+[make a backup](/configuration/#back-up-and-restore) first if you might want them again.
 
 On Linux, if `/etc/systemd/system/freenet.service` exists, the installer set up a system-wide
 service (it does this whenever it can use `sudo`), and you need
@@ -372,14 +374,14 @@ If the `freenet` binary isn't on your PATH, invoke it by full path:
 `~/.local/bin/freenet uninstall`.
 
 If you installed with `cargo install freenet`, the binary is in `~/.cargo/bin/freenet`; run
-`cargo uninstall freenet` and then clean up the data directories below.
+`cargo uninstall freenet`, which leaves your data in place.
 
-On Windows, `freenet uninstall` has a known gap and may leave the config folder behind; after
-running it, also manually remove `%LOCALAPPDATA%\Freenet\bin`,
-`%LOCALAPPDATA%\The Freenet Project Inc\Freenet`, and `%APPDATA%\The Freenet Project Inc\Freenet`.
+On Windows, `freenet uninstall` may leave the program folder `%LOCALAPPDATA%\Freenet\bin` behind;
+delete it by hand.
 
 The [Uninstall guide](/uninstall/) has the full per-platform manual-fallback snippets (Linux
-systemd, macOS launchd, Windows PowerShell) for when the binary is missing or broken.
+systemd, macOS launchd, Windows PowerShell) for when the binary is missing or broken, and the separate steps to
+[delete your data](/uninstall/#delete-your-data).
 
 # Where does Freenet store data, and how do I limit what it uses? {#where-does-freenet-store-data}
 

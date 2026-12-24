@@ -31,6 +31,7 @@ cargo make integration-test
 ./test_cli_commands.sh
 cargo test --all
 cargo make check-links       # broken internal links / dead #anchors (needs hugo-site/public)
+sh scripts/test-uninstall-docs.sh  # uninstall docs keep data deletion behind its warning
 ```
 
 ### Content pulled in at build time
