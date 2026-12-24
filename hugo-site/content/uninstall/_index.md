@@ -110,8 +110,8 @@ installing Freenet again does not bring it back. If you might want any of it lat
 [make a backup](/configuration/#back-up-and-restore) first. {{< /alert >}}
 
 Remove Freenet first, using the steps above. Then run the commands for your system to delete its
-data, configuration, cache and logs. If you moved your data to another drive or folder, delete that
-folder too.
+data, configuration, cache and logs. If you moved your data to another drive or folder, delete the
+Freenet data there too.
 
 **macOS** (Terminal):
 

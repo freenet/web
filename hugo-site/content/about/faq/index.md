@@ -327,8 +327,9 @@ Once Freenet is running normally, delete `data.old` to free the space on C:. Unt
 backup.
 
 The other drive must be an internal NTFS drive that is always connected, not a network or USB
-drive. Your configuration and logs stay on C:; they are small. If you later uninstall Freenet,
-delete the folder on the other drive yourself. Editing `data_dir` in `config.toml` does not work at
+drive. Your configuration and logs stay on C:; they are small. Uninstalling Freenet
+may leave the folder on the other drive in place. It holds your keys and rooms, so delete it only if
+you want to [erase them for good](/uninstall/#delete-your-data). Editing `data_dir` in `config.toml` does not work at
 the moment, because Freenet ignores that setting and rewrites it ([#6134](https://github.com/freenet/freenet-core/issues/6134)).
 
 **To put the program itself on another drive**, use the PowerShell installer and set
