@@ -5,27 +5,35 @@ date: 2026-04-22
 draft: false
 ---
 
+{{< alert type="warning" >}} **Updating or reinstalling? Don't uninstall first.** Install the new
+version over the old one, and your rooms and keys stay in place. {{< /alert >}}
+
+The steps for each system remove the program and leave your data, so your rooms and keys are still
+there if you install Freenet again. To erase those too, finish with
+[Delete your Freenet data](#delete-your-data).
+
 Pick the install method you used. If you're not sure, the **DMG / installer** sections cover the most common case on macOS and Windows.
 
 ## macOS (DMG install)
 
-Click the menu bar rabbit, choose **Quit Freenet**, and drag `Freenet.app` from `/Applications` to the Trash. To also remove data and configuration:
+Click the menu bar rabbit, choose **Quit**, and drag `Freenet.app` from `/Applications` to the Trash. Then stop macOS from trying to start it at login:
 
 ```bash
-# Remove the launch-at-login agent
 launchctl bootout gui/$UID/org.freenet.Freenet 2>/dev/null
 rm -f ~/Library/LaunchAgents/org.freenet.Freenet.plist
-
-# Remove data, config, cache, and logs
-rm -rf ~/Library/Application\ Support/The-Freenet-Project-Inc.Freenet \
-       ~/Library/Caches/The-Freenet-Project-Inc.Freenet \
-       ~/Library/Caches/Freenet \
-       ~/Library/Logs/freenet
 ```
 
-## macOS (legacy `install.sh` install)
+<!-- Older pages and cached copies link here from the macOS install tab. Do not rename this anchor. -->
 
-Older installs use the `org.freenet.node` agent and binaries under `~/.local/bin`:
+## macOS (legacy `install.sh` install) {#macos-legacy-installsh-install}
+
+**Moving to the Freenet app? Skip these steps.**
+[Download the app](https://github.com/freenet/freenet-core/releases/latest/download/Freenet.dmg),
+drag it into **Applications** and open it. The first time it runs, it removes the old background
+service and the old programs, and it uses the same data folder, so your rooms and keys carry over.
+
+To remove Freenet from your Mac instead, run these commands. Older installs use the
+`org.freenet.node` agent and binaries under `~/.local/bin`:
 
 ```bash
 # Stop and remove the legacy user agent
@@ -35,28 +43,14 @@ rm -f ~/Library/LaunchAgents/org.freenet.node.plist
 # Remove binaries
 rm -f ~/.local/bin/freenet ~/.local/bin/fdev \
       ~/.local/bin/freenet-service-wrapper.sh
-
-# Remove data, config, cache, and logs
-rm -rf ~/Library/Application\ Support/The-Freenet-Project-Inc.Freenet \
-       ~/Library/Caches/The-Freenet-Project-Inc.Freenet \
-       ~/Library/Caches/The-Freenet-Project-Inc.freenet \
-       ~/Library/Logs/freenet
 ```
 
 ## Windows
 
-The PowerShell installer (`irm https://freenet.org/install.ps1 | iex`) places binaries under `%LOCALAPPDATA%\Freenet\bin\`. `freenet uninstall` removes the data directory but may leave the config folder behind, so do a manual pass afterward (PowerShell):
+The PowerShell installer (`irm https://freenet.org/install.ps1 | iex`) places binaries under `%LOCALAPPDATA%\Freenet\bin\`. Run `freenet uninstall --keep-data`, then remove any programs it left behind (PowerShell):
 
 ```powershell
-# Binaries
 Remove-Item -Recurse -Force "$env:LOCALAPPDATA\Freenet\bin" -ErrorAction SilentlyContinue
-
-# Data and logs (Local AppData)
-Remove-Item -Recurse -Force "$env:LOCALAPPDATA\The Freenet Project Inc\Freenet" -ErrorAction SilentlyContinue
-Remove-Item -Recurse -Force "$env:LOCALAPPDATA\freenet\logs" -ErrorAction SilentlyContinue
-
-# Config (Roaming AppData)
-Remove-Item -Recurse -Force "$env:APPDATA\The Freenet Project Inc\Freenet" -ErrorAction SilentlyContinue
 ```
 
 Also check `HKCU:\Software\Microsoft\Windows\CurrentVersion\Run` in the registry for a leftover `Freenet` startup entry and remove it.
@@ -68,14 +62,14 @@ freenet uninstall                                 # preferred
 curl -fsSL https://freenet.org/uninstall.sh | sh  # fallback
 ```
 
-Either command stops the service, removes the binaries, and (with confirmation) deletes your data, config, cache, and logs. Pass `--purge` to skip the confirmation, or `--keep-data` to preserve those files. The second form is useful when the installed `freenet` binary is missing, broken, or not on your PATH.
+Either command stops the service and removes the binaries. `freenet uninstall` then asks whether to delete your data, config, cache, and logs too. Press Enter to keep them, or pass `--keep-data` to skip the question. Answering `y` [erases your keys and rooms for good](#delete-your-data), and `--purge` does the same without asking. The second form keeps your data without asking, and is useful when the installed `freenet` binary is missing, broken, or not on your PATH.
 
 **Check which kind of service you have first.** When the installer can use `sudo`, it sets up a
 system-wide service, and removing that needs `sudo`. Run `ls /etc/systemd/system/freenet.service`:
 
 - **The file exists** (a system-wide service): run `sudo ~/.local/bin/freenet uninstall --system`.
-  Give the full path, because `~/.local/bin` is not on `sudo`'s PATH, and keep `--system` so the
-  data that gets deleted is yours rather than root's. Without `sudo`, the command may ask for a
+  Give the full path, because `~/.local/bin` is not on `sudo`'s PATH, and keep `--system` so that
+  any data you choose to delete is yours rather than root's. Without `sudo`, the command may ask for a
   password to stop the service and then stops with `Failed to remove service file` and
   `Permission denied`. The `uninstall.sh` fallback does not remove a system-wide service either.
 - **No such file** (a user service, or no service): run `freenet uninstall` without `sudo`. Under
@@ -83,11 +77,11 @@ system-wide service, and removing that needs `sudo`. Run `ls /etc/systemd/system
 
 If `freenet` isn't on your PATH, call it by full path: `~/.local/bin/freenet uninstall`.
 
-**Installed with `cargo install freenet`?** The binary lives in `~/.cargo/bin/freenet`. Run `cargo uninstall freenet` (and `cargo uninstall fdev` if you also installed that), then remove the data directories below.
+**Installed with `cargo install freenet`?** The binary lives in `~/.cargo/bin/freenet`. Run `cargo uninstall freenet` (and `cargo uninstall fdev` if you also installed that), which leaves your data in place.
 
 ### Manual fallback
 
-If the binary is missing or broken, remove everything by hand:
+If the binary is missing or broken, remove Freenet by hand:
 
 First, if `/etc/systemd/system/freenet.service` exists, stop and remove the system-wide service:
 
@@ -106,8 +100,43 @@ rm -f ~/.config/systemd/user/freenet.service ~/.config/systemd/user/freenet.serv
 
 # Remove binaries
 rm -f ~/.local/bin/freenet ~/.local/bin/fdev
+```
 
-# Remove data, config, cache, and logs
+## Delete your Freenet data {#delete-your-data}
+
+{{< alert type="warning" >}} **This permanently destroys your keys and River rooms.** You lose your
+identity in every room and everything your other Freenet apps saved. Nobody can recover it, and
+installing Freenet again does not bring it back. If you might want any of it later,
+[make a backup](/configuration/#back-up-and-restore) first. {{< /alert >}}
+
+Remove Freenet first, using the steps above. Then run the commands for your system to delete its
+data, configuration, cache and logs. If you moved your data to another drive or folder, delete the
+Freenet data there too.
+
+**macOS** (Terminal):
+
+```bash
+rm -rf ~/Library/Application\ Support/The-Freenet-Project-Inc.Freenet \
+       ~/Library/Caches/The-Freenet-Project-Inc.Freenet \
+       ~/Library/Caches/The-Freenet-Project-Inc.freenet \
+       ~/Library/Caches/Freenet \
+       ~/Library/Logs/freenet
+```
+
+**Windows** (PowerShell):
+
+```powershell
+# Data, config and logs (Local AppData)
+Remove-Item -Recurse -Force "$env:LOCALAPPDATA\The Freenet Project Inc\Freenet" -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force "$env:LOCALAPPDATA\freenet\logs" -ErrorAction SilentlyContinue
+
+# Config left by older versions (Roaming AppData)
+Remove-Item -Recurse -Force "$env:APPDATA\The Freenet Project Inc\Freenet" -ErrorAction SilentlyContinue
+```
+
+**Linux**:
+
+```bash
 rm -rf ~/.local/share/freenet ~/.config/freenet \
        ~/.cache/freenet ~/.local/state/freenet
 ```

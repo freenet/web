@@ -194,6 +194,9 @@ jobs:
       - name: Check internal links
         run: cargo make check-links
 
+      - name: Check that uninstall docs do not delete data by accident
+        run: sh scripts/test-uninstall-docs.sh
+
       - name: Check mirrored installer syntax and legacy anchors
         run: |
           sh -n hugo-site/static/install.sh
