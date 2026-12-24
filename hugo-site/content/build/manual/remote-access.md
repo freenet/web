@@ -4,16 +4,14 @@ date: 2026-04-14
 draft: false
 ---
 
-By default a Freenet node's local HTTP/WebSocket API (port `7509`) only accepts
-connections from the **same machine** and from **private-LAN addresses**
-(`127.0.0.1`, RFC 1918 ranges, IPv6 link-local, IPv6 ULA). Anything that can
-reach that port can use your node's full client API (read and write contract
+By default a Freenet node's local HTTP/WebSocket API (port `7509`) listens only
+on loopback, so nothing but the **same machine** can connect to it. Anything that
+can reach that port can use your node's full client API (read and write contract
 state, call delegates, and issue requests on your behalf), so the default is
 intentionally restrictive.
 
-This page explains how to access your node from a device that is *not* on your
-LAN (for example, from your phone while you're out) without giving up that
-security posture.
+This page explains how to access your node from another device (for example, from
+your phone while you're out) without giving up that security posture.
 
 > ⚠️ **The 7509 API is fully privileged.** Treat it like SSH: only expose it
 > over channels you fully control. Never open it to the public internet, and
@@ -47,61 +45,130 @@ anything other than loopback.
 
 If you use [Tailscale](https://tailscale.com/), [WireGuard](https://www.wireguard.com/),
 Nebula, or a similar overlay, your devices get private IPs on a network only
-you control. You can grant the node's API access to that overlay with two
-steps:
+you control. Two settings together let those devices use the node's API:
 
-1. **Bind the API to a non-loopback address** so the socket is reachable from
-   the overlay at all. This is important: the node only installs the
-   source-IP filter when the API is bound to something other than loopback,
-   so leaving `ws-api-address = "127.0.0.1"` means the `allowed-source-cidrs`
-   entry below has no effect (it can't, the socket never sees overlay
-   traffic). Bind to the overlay interface's IP, or to the wildcard
-   address:
+- **`ws-api-address`** is the address the API listens on. While it is loopback,
+  no other device can connect, whatever the allowlist says.
+- **`allowed-source-cidrs`** lists the address ranges allowed to connect, on top of
+  the private ranges that are always allowed. Tailscale gives devices IPv4
+  addresses in `100.64.0.0/10`, which is not one of those, so you have to add it.
+  An overlay that uses ordinary private addresses, such as `10.x.x.x`, needs no entry.
 
-   ```toml
-   # ~/.config/freenet/config.toml
-   [ws-api]
-   ws-api-address = "0.0.0.0"
-   ws-api-port = 7509
-   ```
+There are two ways to set them. The examples use `100.64.1.5` as the node's own
+overlay address; replace it with yours (`tailscale ip -4` prints it).
 
-2. **Extend the source-IP allowlist** to cover the overlay's address range.
-   For Tailscale, that's the CGNAT range `100.64.0.0/10`, or, ideally, a
-   narrower CIDR matching just your tailnet's assigned subnet:
+| | Listen on the overlay address | Listen on every interface |
+| --- | --- | --- |
+| Where you set it | `config.toml` | A flag or environment variable, on every start |
+| Works with | Any install outside Docker | The Linux service, or a node you start yourself |
+| Who can connect | Devices on the overlay, but it is not a firewall (see below) | Devices on the overlay and on your LAN |
+| `http://127.0.0.1:7509/` on the node's own machine | Stops working | Keeps working |
 
-   ```toml
-   [ws-api]
-   allowed-source-cidrs = ["100.64.0.0/10"]
-   # Or, stricter: only addresses in your assigned tailnet subnet:
-   # allowed-source-cidrs = ["100.64.1.0/24"]
-   ```
+### Listen on the overlay address
 
-   You can also pass this on the command line or via environment variable:
+Add these lines to the `config.toml` that Freenet generated, or change them if they
+are already there, then restart the node.
+[Changing other settings](/configuration/#changing-other-settings) says where the
+file is and how to restart.
 
-   ```bash
-   freenet --allowed-source-cidrs 100.64.0.0/10
-   # or
-   ALLOWED_SOURCE_CIDRS=100.64.0.0/10 freenet
-   ```
+```toml
+ws-api-address = "100.64.1.5"
+allowed-source-cidrs = ["100.64.0.0/10"]
+```
 
-   Multiple ranges can be supplied by repeating the flag or using a
-   comma-separated list. IPv6 CIDRs (e.g. Tailscale's `fd7a:115c:a1e0::/48`)
-   are supported.
+Put them above any `[section]` heading in the file. Under a heading such as
+`[ws-api]`, the node ignores them without an error and removes them from the file.
 
-With both set, the node will accept API requests from any device on your
-tailnet but continue to reject everything else.
+Before you choose this method, know that:
+
+- **It is not a firewall.** Other devices on your LAN do not normally reach the
+  overlay address, but someone on the same network can route traffic to it, and the
+  node accepts LAN addresses. On a network you do not trust, add a firewall rule that
+  allows port 7509 only from the overlay interface.
+- **The API no longer listens on `127.0.0.1`.** On the node's own machine, browsers and
+  tools have to use `http://100.64.1.5:7509/` too. The SSH tunnel in Option 1,
+  `freenet://` links, and the dashboard item in the macOS and Windows menus stop
+  working.
+- **The overlay has to be up before Freenet starts.** If the address does not exist
+  yet, the node exits with an error. The Linux service retries a few times and may
+  then stay stopped. Once the overlay is up, run
+  `systemctl --user reset-failed freenet` and `systemctl --user start freenet` (with
+  `sudo systemctl` instead of `systemctl --user` for a system-wide install).
+
+### Listen on every interface
+
+`0.0.0.0` and `::` do not work in `config.toml`. Older versions wrote those values
+there themselves, so the node treats them as an old default and goes back to
+loopback at the next start. Pass the settings each time the node starts instead.
+
+If you start the node yourself, use flags:
+
+```bash
+freenet network --ws-api-address :: --allowed-source-cidrs 100.64.0.0/10
+```
+
+or environment variables:
+
+```bash
+FREENET_WS_API_ADDRESS=:: FREENET_ALLOWED_SOURCE_CIDRS=100.64.0.0/10 freenet network
+```
+
+`::` covers IPv4 as well as IPv6. The older variable names without the `FREENET_`
+prefix are no longer read.
+
+For the Linux service, run `systemctl --user edit freenet` (or
+`sudo systemctl edit freenet` for a system-wide install) and add:
+
+```ini
+[Service]
+Environment=FREENET_WS_API_ADDRESS=::
+Environment=FREENET_ALLOWED_SOURCE_CIDRS=100.64.0.0/10
+```
+
+Then restart it with `systemctl --user restart freenet` (or
+`sudo systemctl restart freenet`). Use `systemctl edit` rather than changing
+`freenet.service` itself: an edited unit file no longer gets Freenet's updates to it.
+
+To allow several ranges, separate them with commas or repeat the flag. IPv6 ranges
+work too, but Tailscale's own (`fd7a:115c:a1e0::/48`) is private address space and
+is already allowed.
+
+The node saves the allowed ranges in `config.toml`. To undo this setup, delete the
+`allowed-source-cidrs` line there as well as the settings above.
+
+### Check that it works
+
+Open `http://100.64.1.5:7509/` on the other device.
+
+- **The page does not load at all:** the node is probably still listening only on
+  loopback. Check `ws-api-address`, then any firewall on the node's machine.
+- **"Only local network connections are allowed":** the node is reachable, but the
+  device's address is not in `allowed-source-cidrs`.
+- **"Host header not allowed for this node":** you opened the node by name, such as a
+  Tailscale `ts.net` name. Use its IP address instead.
 
 > ℹ️ **Browser apps still need a localhost origin.** With this option you open
 > the node at its overlay IP (for example `http://100.64.1.5:7509/`), which is
 > a non-localhost origin and therefore *not* a secure context. Secure-context
 > browser features such as desktop notifications will not work there. If you
-> need them, use the SSH tunnel (Option 1) so the browser sees a `127.0.0.1`
-> origin, or terminate HTTPS in front of the node with a real certificate.
+> need them, use the SSH tunnel (Option 1) with the node on its default address, so
+> the browser sees a `127.0.0.1` origin, or terminate HTTPS in front of the node
+> with a real certificate.
 
 ### What the allowlist does *not* do
 
-`allowed-source-cidrs` only **extends** the built-in private-IP check. It is
-never a substitute for one of:
+Once the API listens beyond loopback, it accepts every private address: RFC 1918,
+link-local, and IPv6 ULA. `allowed-source-cidrs` only **extends** that check and
+never narrows it, so it cannot keep your LAN out. Used as a flag or environment
+variable without `ws-api-address`, it also makes the API listen on every interface.
+
+Do not rely on it to pick out particular devices on the overlay either. On
+Tailscale, a device you left off the list can still connect over IPv6 when the API
+listens on every interface, because Tailscale's IPv6 addresses are private. To let
+in only some devices, use Tailscale's access controls or a firewall on the node's
+machine.
+
+The allowlist is never a substitute for one of:
 
 - binding the API to a private interface you control, or
 - running the API behind a VPN, SSH tunnel, or authenticated reverse proxy.
@@ -111,9 +178,10 @@ your node's full client API to anyone who can route packets to that address.
 
 ## Why the default is strict
 
-Earlier versions of the node rejected every non-private source IP with the
-message *"Only local network connections are allowed"*. Keeping that default
-unchanged means the security posture for users who don't configure anything is
-identical to what it has always been: loopback and LAN only. Opting in to a
-wider allowlist is an explicit choice and requires naming the exact ranges you
-trust.
+Running a peer does not mean you want other machines to control it, so the API
+stays on loopback until you say otherwise. Versions before 0.2.121 listened on every
+interface and refused only non-private addresses, which left the API open to the
+whole LAN. If a device on your LAN stopped connecting after an update, this is
+why. To let it back in, use either method above, with the node's LAN address in
+place of the overlay address. You can leave out `allowed-source-cidrs`, because LAN
+addresses are already allowed.

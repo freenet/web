@@ -330,8 +330,9 @@ Once Freenet is running normally, delete `data.old` to free the space on C:. Unt
 backup.
 
 The other drive must be an internal NTFS drive that is always connected, not a network or USB
-drive. Your configuration and logs stay on C:; they are small. If you later uninstall Freenet,
-delete the folder on the other drive yourself. Editing `data_dir` in `config.toml` does not work at
+drive. Your configuration and logs stay on C:; they are small. Uninstalling Freenet
+may leave the folder on the other drive in place. It holds your keys and rooms, so delete it only if
+you want to [erase them for good](/uninstall/#delete-your-data). Editing `data_dir` in `config.toml` does not work at
 the moment, because Freenet ignores that setting and rewrites it ([#6134](https://github.com/freenet/freenet-core/issues/6134)).
 
 **To put the program itself on another drive**, use the PowerShell installer and set
@@ -355,15 +356,20 @@ copy safe: it contains your private keys.
 
 # How do I uninstall Freenet? {#how-do-i-uninstall-freenet}
 
-Run:
+If you only want a newer version, don't uninstall: install it over the old one, and your rooms and
+keys stay in place.
+
+If you use the Freenet app on a Mac (it has a rabbit icon in the menu bar), follow the
+[macOS app steps](/uninstall/#macos-dmg-install). Otherwise run:
 
 ```bash
 freenet uninstall
 ```
 
-This stops the service, removes the `freenet` and `fdev` binaries, and (with confirmation) deletes
-your data, config, cache, and logs. Pass `--purge` to skip the confirmation, or `--keep-data` to
-preserve all of them.
+This stops the service and removes the `freenet` and `fdev` binaries, then asks whether to delete
+your data, config, cache, and logs too. Press Enter to keep them. Answering `y`, or passing
+`--purge`, permanently destroys your keys and River rooms, so
+[make a backup](/configuration/#back-up-and-restore) first if you might want them again.
 
 On Linux, if `/etc/systemd/system/freenet.service` exists, the installer set up a system-wide
 service (it does this whenever it can use `sudo`), and you need
@@ -375,14 +381,14 @@ If the `freenet` binary isn't on your PATH, invoke it by full path:
 `~/.local/bin/freenet uninstall`.
 
 If you installed with `cargo install freenet`, the binary is in `~/.cargo/bin/freenet`; run
-`cargo uninstall freenet` and then clean up the data directories below.
+`cargo uninstall freenet`, which leaves your data in place.
 
-On Windows, `freenet uninstall` has a known gap and may leave the config folder behind; after
-running it, also manually remove `%LOCALAPPDATA%\Freenet\bin`,
-`%LOCALAPPDATA%\The Freenet Project Inc\Freenet`, and `%APPDATA%\The Freenet Project Inc\Freenet`.
+On Windows, `freenet uninstall` may leave the program folder `%LOCALAPPDATA%\Freenet\bin` behind;
+delete it by hand.
 
 The [Uninstall guide](/uninstall/) has the full per-platform manual-fallback snippets (Linux
-systemd, macOS launchd, Windows PowerShell) for when the binary is missing or broken.
+systemd, macOS launchd, Windows PowerShell) for when the binary is missing or broken, and the
+separate steps to [delete your data](/uninstall/#delete-your-data).
 
 # Where does Freenet store data, and how do I limit what it uses? {#where-does-freenet-store-data}
 
