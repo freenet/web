@@ -52,7 +52,9 @@ you control. Two settings together let those devices use the node's API:
 - **`allowed-source-cidrs`** lists the address ranges allowed to connect, on top of
   the private ranges that are always allowed. Tailscale gives devices IPv4
   addresses in `100.64.0.0/10`, which is not one of those, so you have to add it.
-  Name a narrower range if you can: `100.64.1.9/32` is a single device.
+  Narrower is safer: `["100.64.1.5/32", "100.64.1.9/32"]` allows only the node's own
+  machine and one other device. Include the node's own address, or programs on that
+  machine are refused when they use it.
 
 There are two ways to set them. The examples use `100.64.1.5` as the node's own
 overlay address; replace it with yours (`tailscale ip -4` prints it).
