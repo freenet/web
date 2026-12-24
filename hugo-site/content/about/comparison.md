@@ -11,11 +11,11 @@ aliases:
 ---
 
 Freenet is one peer-to-peer network that runs many apps. You install it once and open apps in your
-browser. The apps and their shared data live on the peers of everyone taking part, so nobody has to
-run a server. Each piece of shared data is controlled by a
+browser. The apps and their shared data live on the peers of everyone taking part, so app makers
+don't have to run a server. Each piece of shared data is controlled by a
 [contract](/build/manual/components/contracts/), a small program that decides which changes are
-valid and how to merge changes made at the same time. Private data, such as your keys, stays on your
-own device.
+valid and how to merge changes made at the same time. Your keys stay on your own device; shared data
+is public unless the app encrypts it.
 
 Many projects share some of these goals. Here is why you might pick Freenet over each of them, and
 when you shouldn't.
@@ -29,10 +29,10 @@ when you shouldn't.
 
 [Nostr](https://github.com/nostr-protocol/nostr) users sign their posts with their own keys and send
 them to relays, which are servers that anyone can run. No single relay can silence you, but somebody
-has to run and pay for each one, each sets its own rules, and your readers need to know which ones
-you use. Freenet has no relays to choose: the network finds and hosts data by its address. Some
-relays also enforce rules, such as who belongs to a group, but that depends on the relay. A Freenet
-contract's rules travel with the data, so every peer that holds it checks them.
+has to run and pay for each one, each sets its own rules, and your readers' apps have to work out
+which ones you use. Freenet has no relays to choose: the network finds and hosts data by its
+address. Some relays also enforce rules, such as who belongs to a group, but that depends on the
+relay. A Freenet contract's rules travel with the data, so every peer that holds it checks them.
 
 **Choose Nostr if** you want a social network with an established community and nothing to install.
 
@@ -64,9 +64,9 @@ moderate its own server.
 peer-to-peer, has no global ledger, and has peers check data against each app's rules. The main
 difference is who keeps an app alive. Each Holochain app forms its own separate network, hosted by
 the people who use that app, so a new or small app usually has few computers behind it. All Freenet
-apps share one network, so even a new app can be hosted by peers whose owners have never heard of
-it. Freenet also delivers the app itself over the network, so opening one is like visiting a web
-page.
+apps share one network, so even a new app, while in use, can be hosted by peers whose owners have
+never heard of it. Freenet also delivers the app itself over the network, so opening one is like
+visiting a web page.
 
 **Choose Holochain if** you want each community to run its own self-contained network, with a signed
 history of what each member did.
