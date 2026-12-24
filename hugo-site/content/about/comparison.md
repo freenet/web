@@ -19,7 +19,7 @@ check that changes are legitimate, and combine changes made by different people.
 spread the servers among more owners, or replace only part of that work. Freenet hands the work
 itself to the computers of the people using the network. Each app's rules are small programs called
 [contracts](/build/manual/components/contracts/), and every computer holding the app's data runs
-them, so the computer that gave you a copy can't slip in a forgery.
+them, so the computer that gave you a copy can't break those rules.
 
 [Mastodon and Matrix](#federated) · [Bluesky](#at-protocol) · [Nostr](#nostr) · [IPFS](#ipfs) ·
 [Holochain](#holochain) · [Veilid](#veilid) · [Pear](#pear) · [Ethereum](#blockchains) ·
@@ -91,7 +91,7 @@ matching, so there are no fees, no tokens, and no waiting for a block.
 ## Tor and I2P {#tor-and-i2p}
 
 **Tor can hide a server. Freenet removes the need for one.** An onion site still lives on somebody's
-machine, and when that machine is seized or switched off, the site is gone. Tor and I2P protect who
+machine, and when that machine is seized or switched off, the site goes dark. Tor and I2P protect who
 you are, while Freenet protects what you build from being taken down. Freenet
 [does not make you anonymous](/about/faq/#does-freenet-provide-anonymity-like-tor-or-i2p).
 
