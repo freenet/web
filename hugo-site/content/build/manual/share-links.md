@@ -12,9 +12,10 @@ Don't want to build the URL by hand? Visit [freenet.org/open](/open/) with nothi
 `#`), and it doubles as a small tool. Paste any Freenet link: your app's own local link, a
 `web.freenet.org` link (or one with its older name, `try.freenet.org`), a `freenet:` or `freenet://`
 link, or an existing freenet.org/open link. Pick who it's for, and copy the result. It runs entirely
-in your browser; nothing you paste is sent anywhere. Pasting a `web.freenet.org` link, or an existing
-freenet.org/open link that already has `?via=browser`, pre-selects "for anyone" as a convenience;
-every other input defaults to "for people who already run Freenet" until you choose otherwise.
+in your browser; nothing you paste is sent anywhere. Pasting a link with either of those two
+hostnames, or an existing freenet.org/open link that already has `?via=browser`, pre-selects "for
+anyone" as a convenience; every other input defaults to "for people who already run Freenet" until
+you choose otherwise.
 
 ---
 
