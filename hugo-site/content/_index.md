@@ -99,6 +99,8 @@ Ghost Key, an anonymous identity that works across Freenet apps.
 Peers form a small-world network organized by location on a ring. Messages find their destination in
 just a few hops, scaling efficiently to millions of peers, no servers required.
 
+[How Freenet compares with Mastodon, Nostr, IPFS and others →](/about/comparison/)
+
 {{< network-hero alt="Freenet peer-to-peer network visualization" >}}
 
 </div>
