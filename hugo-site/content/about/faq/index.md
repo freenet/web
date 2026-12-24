@@ -140,7 +140,7 @@ and success in a world far different than when he designed the previous architec
 # How does Freenet compare to other decentralized systems? {#how-does-freenet-compare-to-other-decentralized-systems}
 
 For short comparisons with Nostr, Bluesky, Holochain, IPFS and others, see
-[Why Freenet and Not...?](/about/comparison/). In general:
+[How Freenet Compares](/about/comparison/). In general:
 
 **1. Freenet is a Complete Solution**
 
