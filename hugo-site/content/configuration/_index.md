@@ -96,8 +96,9 @@ Use the same operating system on both computers. Keep your copy, the old compute
    already there replaces your identity from the old computer.
 
 If the Linux service runs as another user (`User=` in `freenet.service`, or `SERVICE_USER=` in
-`/etc/sv/freenet/run` for runit and `/etc/freenet/openrc-supervisor` for OpenRC), the data folder is
-in that user's home folder, and the restored files must belong to that user.
+`/etc/sv/freenet/run` or `/etc/runit/sv/freenet/run` for runit and `/etc/freenet/openrc-supervisor`
+for OpenRC), the data folder is in that user's home folder, and the restored files must belong to
+that user.
 
 ### Keep Freenet off on the old computer
 

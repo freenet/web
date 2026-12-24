@@ -107,7 +107,8 @@ If `freenet` isn't on your PATH, call it by full path: `~/.local/bin/freenet uni
 
 If the binary is missing or broken, remove Freenet by hand:
 
-First, if the `ls` command above printed a path, stop and remove the system-wide service.
+First, if the `ls` command above printed a path, stop and remove the system-wide service. Skip this
+step for a runit or OpenRC service you wrote yourself.
 
 For `/etc/systemd/system/freenet.service` (systemd):
 
@@ -127,8 +128,7 @@ sudo rm -f /var/service/freenet /run/runit/service/freenet /etc/service/freenet 
 sleep 6 && sudo rm -rf /etc/sv/freenet
 ```
 
-For `/etc/init.d/freenet` (OpenRC), with `doas` if you have no `sudo`. Skip this if you wrote that
-script yourself:
+For `/etc/init.d/freenet` (OpenRC), with `doas` if you have no `sudo`:
 
 ```bash
 sudo rc-service freenet stop
@@ -187,4 +187,4 @@ rm -rf ~/.local/share/freenet ~/.config/freenet \
 ```
 
 A runit or OpenRC service also keeps logs in `/var/log/freenet`. Delete them with
-`sudo rm -rf /var/log/freenet`.
+`sudo rm -rf /var/log/freenet` (or `doas`).

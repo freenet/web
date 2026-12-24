@@ -94,7 +94,7 @@ Before you choose this method, know that:
   then stay stopped. Once the overlay is up, run
   `systemctl --user reset-failed freenet` and `systemctl --user start freenet` (with
   `sudo systemctl` instead of `systemctl --user` for a system-wide install). For a
-  runit or OpenRC service, run `sudo ~/.local/bin/freenet service start`.
+  runit or OpenRC service, run `sudo ~/.local/bin/freenet service restart`.
 
 ### Listen on every interface
 
