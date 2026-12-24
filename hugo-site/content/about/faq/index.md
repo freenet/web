@@ -368,11 +368,12 @@ your data, config, cache, and logs too. Press Enter to keep them. Answering `y`,
 `--purge`, permanently destroys your keys and River rooms, so
 [make a backup](/configuration/#back-up-and-restore) first if you might want them again.
 
-On Linux, if `/etc/systemd/system/freenet.service` exists, the installer set up a system-wide
-service (it does this whenever it can use `sudo`), and you need
-`sudo ~/.local/bin/freenet uninstall --system` instead. Give the full path, because `~/.local/bin` is
-not on `sudo`'s PATH. Otherwise do not use `sudo`: it would act on root's files instead of yours.
-See the [uninstall guide](/uninstall/).
+On Linux, you need `sudo ~/.local/bin/freenet uninstall --system` instead if Freenet runs as a
+system-wide service. It does if `/etc/systemd/system/freenet.service` exists (the installer sets that
+up whenever it can use `sudo`), or if you set up a runit or OpenRC service, as on Void or Alpine. Give
+the full path, because `~/.local/bin` is not on `sudo`'s PATH. Otherwise do not use `sudo`: it would
+act on root's files instead of yours. The [uninstall guide](/uninstall/) has a command that tells you
+which kind you have.
 
 If the `freenet` binary isn't on your PATH, invoke it by full path:
 `~/.local/bin/freenet uninstall`.
@@ -384,7 +385,7 @@ On Windows, `freenet uninstall` may leave the program folder `%LOCALAPPDATA%\Fre
 delete it by hand.
 
 The [Uninstall guide](/uninstall/) has the full per-platform manual-fallback snippets (Linux
-systemd, macOS launchd, Windows PowerShell) for when the binary is missing or broken, and the
+systemd, runit and OpenRC, macOS launchd, Windows PowerShell) for when the binary is missing or broken, and the
 separate steps to [delete your data](/uninstall/#delete-your-data).
 
 # Where does Freenet store data, and how do I limit what it uses? {#where-does-freenet-store-data}

@@ -51,12 +51,15 @@ If you have the River desktop app, quit it first (**Quit** in its tray icon's me
 River** in its settings), because closing the window may leave it running. Keep it closed while
 Freenet is stopped: opening it can start Freenet.
 
-| How Freenet runs                                                    | Stop                          | Start                          |
-| ------------------------------------------------------------------- | ----------------------------- | ------------------------------ |
-| With a Freenet icon in the menu bar or system tray (macOS, Windows) | **Stop** in the icon's menu   | **Start** in the same menu     |
-| With no icon (Linux, some Macs)                                     | `freenet service stop`        | `freenet service start`        |
-| Linux, if `/etc/systemd/system/freenet.service` exists              | `sudo systemctl stop freenet` | `sudo systemctl start freenet` |
-| In a terminal, started by hand                                      | Ctrl+C in that terminal       | The command you used           |
+| How Freenet runs                                                    | Stop                                     | Start                                     |
+| ------------------------------------------------------------------- | ---------------------------------------- | ----------------------------------------- |
+| With a Freenet icon in the menu bar or system tray (macOS, Windows) | **Stop** in the icon's menu              | **Start** in the same menu                |
+| With no icon (Linux, some Macs)                                     | `freenet service stop`                   | `freenet service start`                   |
+| Linux, if `/etc/systemd/system/freenet.service` exists              | `sudo systemctl stop freenet`            | `sudo systemctl start freenet`            |
+| Linux, as a runit or OpenRC service (Void, Alpine, Gentoo)          | `sudo ~/.local/bin/freenet service stop` | `sudo ~/.local/bin/freenet service start` |
+| In a terminal, started by hand                                      | Ctrl+C in that terminal                  | The command you used                      |
+
+If you have `doas` instead of `sudo`, as on Alpine, use that in the commands on this page.
 
 To check that it has stopped, reload <http://127.0.0.1:7509/> (or your own port, if you changed it).
 The page must no longer open.
@@ -112,6 +115,9 @@ Then:
   Freenet at login.
 - **Linux, if `/etc/systemd/system/freenet.service` exists:** run
   `sudo systemctl disable --now freenet`.
+- **Linux, as a runit or OpenRC service:** run
+  `sudo ~/.local/bin/freenet service disable --system`. The service stays installed, but the peer
+  stays off, even after a reboot.
 - **Windows, other Linux computers, and Macs with no icon:** run
   `freenet service uninstall --keep-data`.
 
@@ -184,8 +190,9 @@ Edit that file, then restart the peer.
 Restart the peer after editing:
 
 - **macOS (Freenet.app):** click the rabbit in the menu bar and choose **Restart**.
-- **Linux, or a macOS install via `install.sh`:** `freenet service restart` (for a system-wide Linux
-  install, `sudo systemctl restart freenet`).
+- **Linux, or a macOS install via `install.sh`:** `freenet service restart`. For a system-wide
+  systemd service, run `sudo systemctl restart freenet`. For a runit or OpenRC service, run
+  `sudo ~/.local/bin/freenet service restart`.
 - **Windows:** restart Freenet from the tray icon.
 
 Most settings also exist as command-line flags if you run `freenet network` yourself; see

@@ -65,15 +65,20 @@ curl -fsSL https://freenet.org/uninstall.sh | sh  # fallback
 Either command stops the service and removes the binaries. `freenet uninstall` then asks whether to delete your data, config, cache, and logs too. Press Enter to keep them, or pass `--keep-data` to skip the question. Answering `y` [erases your keys and rooms for good](#delete-your-data), and `--purge` does the same without asking. The second form keeps your data without asking, and is useful when the installed `freenet` binary is missing, broken, or not on your PATH.
 
 **Check which kind of service you have first.** When the installer can use `sudo`, it sets up a
-system-wide service, and removing that needs `sudo`. Run `ls /etc/systemd/system/freenet.service`:
+system-wide service, and removing that needs `sudo`. A runit or OpenRC service is always
+system-wide. This command looks for all of them:
 
-- **The file exists** (a system-wide service): run `sudo ~/.local/bin/freenet uninstall --system`.
-  Give the full path, because `~/.local/bin` is not on `sudo`'s PATH, and keep `--system` so that
-  any data you choose to delete is yours rather than root's. Without `sudo`, the command may ask for a
-  password to stop the service and then stops with `Failed to remove service file` and
-  `Permission denied`. The `uninstall.sh` fallback does not remove a system-wide service either.
-- **No such file** (a user service, or no service): run `freenet uninstall` without `sudo`. Under
-  `sudo` it would act on root's files instead of yours.
+```bash
+ls -d /etc/systemd/system/freenet.service /etc/sv/freenet /etc/runit/sv/freenet /etc/init.d/freenet 2>/dev/null
+```
+
+- **It prints a path** (a system-wide service): run `sudo ~/.local/bin/freenet uninstall --system`,
+  with `doas` if you have no `sudo`. Give the full path, because `~/.local/bin` is not on `sudo`'s
+  PATH, and keep `--system` so that any data you choose to delete is yours rather than root's.
+  Without `sudo` the command cannot remove the service, and stops with an error. The `uninstall.sh`
+  fallback does not remove a system-wide service either, but it prints the commands that do.
+- **It prints nothing** (a user service, or no service): run `freenet uninstall` without `sudo`.
+  Under `sudo` it would act on root's files instead of yours.
 
 If `freenet` isn't on your PATH, call it by full path: `~/.local/bin/freenet uninstall`.
 
@@ -83,12 +88,31 @@ If `freenet` isn't on your PATH, call it by full path: `~/.local/bin/freenet uni
 
 If the binary is missing or broken, remove Freenet by hand:
 
-First, if `/etc/systemd/system/freenet.service` exists, stop and remove the system-wide service:
+First, if the `ls` command above printed a path, stop and remove the system-wide service.
+
+For `/etc/systemd/system/freenet.service` (systemd):
 
 ```bash
 sudo systemctl disable --now freenet.service
 sudo rm -f /etc/systemd/system/freenet.service /etc/systemd/system/freenet.service.hash
 sudo systemctl daemon-reload
+```
+
+For `/etc/sv/freenet` (runit). If your path is `/etc/runit/sv/freenet`, as on Artix, use that in
+both places. The pause gives runit time to let go of the service:
+
+```bash
+sudo sv down /etc/sv/freenet
+sudo rm -f /var/service/freenet /run/runit/service/freenet /etc/service/freenet /service/freenet
+sleep 6 && sudo rm -rf /etc/sv/freenet
+```
+
+For `/etc/init.d/freenet` (OpenRC), with `doas` if you have no `sudo`:
+
+```bash
+sudo rc-service freenet stop
+sudo rc-update del freenet default
+sudo rm -f /etc/init.d/freenet /etc/freenet/openrc-supervisor
 ```
 
 Then remove the rest:
