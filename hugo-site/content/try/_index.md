@@ -16,7 +16,7 @@ keys live with us. They're encrypted with your access key, so while you're not u
 can't read them. [Install your own peer](/quickstart/) anytime and export your data to it in one
 click. {{< /alert >}}
 
-{{< river-invite-button room="Freenet Official" base="https://try.freenet.org/v1/contract/web/raAqMhMG7KUpXBU2SxgCQ3Vh4PYjttxdSWd9ftV7RLv/" hosted="true" >}}
+{{< river-invite-button room="Freenet Official" base="https://web.freenet.org/v1/contract/web/raAqMhMG7KUpXBU2SxgCQ3Vh4PYjttxdSWd9ftV7RLv/" hosted="true" >}}
 
 ## Ready to run your own peer?
 

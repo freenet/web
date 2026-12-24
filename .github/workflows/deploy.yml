@@ -197,7 +197,7 @@ jobs:
       - name: Check that uninstall docs do not delete data by accident
         run: sh scripts/test-uninstall-docs.sh
 
-      - name: Check that the /try/ invitation opens River on the visitor's hostname
+      - name: Check that the /try/ invitation opens River on web.freenet.org
         run: node hugo-site/tests/try-invite-host.test.mjs
 
       - name: Check mirrored installer syntax and legacy anchors

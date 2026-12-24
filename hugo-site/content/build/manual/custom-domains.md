@@ -138,8 +138,8 @@ between 30 seconds and 1 hour. If you plan to switch contracts, lower the TTL a 
 ## Privacy and Trust
 
 - Your domain is its own browser origin. A visitor's in-browser Freenet identity on your domain is
-  separate from their identity on the public proxy (`web.freenet.org` or `try.freenet.org`).
-  Visiting one does not sign them in to the other.
+  separate from their identity on the public proxy (`web.freenet.org`). Visiting one does not sign
+  them in to the other.
 - Whoever controls the domain's DNS controls what visitors get, as with any website. If you change
   the TXT record, visitors see the new app. Protect your DNS account accordingly.
 - A custom domain serves only the one app named in its TXT record. It cannot be used to open other

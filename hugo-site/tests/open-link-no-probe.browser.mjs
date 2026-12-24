@@ -83,7 +83,7 @@ try {
     }
 
     // ?invitation= under ?via=browser must stay local-only in a real browser:
-    // no redirect to try.freenet.org, no loopback probe, try option hidden,
+    // no redirect to the hosted peer, no loopback probe, try option hidden,
     // local-only note visible, and local button primary.
     {
       const context = await browser.newContext(ctxOpts);
@@ -101,7 +101,7 @@ try {
       await page.waitForSelector("#open-link-valid", { state: "visible" });
       await page.waitForTimeout(500);
 
-      const badReqs = requested.filter((u) => isLocal(u) || u.includes("try.freenet.org"));
+      const badReqs = requested.filter((u) => isLocal(u) || /(web|try)\.freenet\.org/.test(u));
       if (badReqs.length) {
         failures++;
         console.error(`FAIL ${name} invitation via=browser: unexpected requests ${JSON.stringify(badReqs)}`);
