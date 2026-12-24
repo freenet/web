@@ -158,13 +158,15 @@ Open `http://100.64.1.5:7509/` on the other device.
 ### What the allowlist does *not* do
 
 Once the API listens beyond loopback, it accepts every private address: RFC 1918,
-link-local, and IPv6 ULA. `allowed-source-cidrs` only **extends** that check. It
-never narrows it, so it cannot keep your LAN out, and you should not rely on it to
-pick out particular devices on the overlay. On Tailscale, a device you left off the list can still
-connect over IPv6 when the API listens on every interface, because Tailscale's IPv6
-addresses are private. To let in only some devices, use Tailscale's access controls or
-a firewall on the node's machine. Used as a flag or environment
+link-local, and IPv6 ULA. `allowed-source-cidrs` only **extends** that check and
+never narrows it, so it cannot keep your LAN out. Used as a flag or environment
 variable without `ws-api-address`, it also makes the API listen on every interface.
+
+Do not rely on it to pick out particular devices on the overlay either. On
+Tailscale, a device you left off the list can still connect over IPv6 when the API
+listens on every interface, because Tailscale's IPv6 addresses are private. To let
+in only some devices, use Tailscale's access controls or a firewall on the node's
+machine.
 
 The allowlist is never a substitute for one of:
 
