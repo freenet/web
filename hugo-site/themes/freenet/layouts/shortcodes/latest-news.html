@@ -32,7 +32,21 @@
   {{ end }}
   {{ $newsItems = $newsItems | append $videoItems }}
 
-  <div id="latest-news-container" data-news-items='{{ $newsItems | jsonify }}' data-limit="{{ $limit }}">
+  {{/*
+    A news post that announces a freenet-core release declares its tag in front
+    matter (release = "v1.0.0"). The newest-release entry fetched below then
+    links to that post instead of the GitHub release page. Every post counts,
+    not just ones carrying $tag, so the announcement can stay off this list.
+  */}}
+  {{ $releaseAnnouncements := slice }}
+  {{ range $newsSection.RegularPages }}
+    {{ $page := . }}
+    {{ with $page.Params.release }}
+      {{ $releaseAnnouncements = $releaseAnnouncements | append (dict "tag" (string .) "url" $page.Permalink) }}
+    {{ end }}
+  {{ end }}
+
+  <div id="latest-news-container" data-news-items='{{ $newsItems | jsonify }}' data-release-announcements='{{ $releaseAnnouncements | jsonify }}' data-limit="{{ $limit }}">
     <p><em>Loading news...</em></p>
   </div>
 
@@ -40,6 +54,8 @@
   (function() {
     const container = document.getElementById('latest-news-container');
     const staticNews = JSON.parse(container.dataset.newsItems);
+    const announcements = JSON.parse(container.dataset.releaseAnnouncements || '[]');
+    const announcementUrl = (tag) => (announcements.find(a => a.tag === tag) || {}).url;
     // Match the Hugo branch above: a positive limit caps the list, 0 means show
     // everything. Bare `|| 5` would silently turn limit="0" into 5.
     const rawLimit = parseInt(container.dataset.limit, 10);
@@ -85,7 +101,7 @@
           .map(r => ({
             date: r.published_at,
             title: `Freenet ${r.tag_name} Released`,
-            url: r.html_url,
+            url: announcementUrl(r.tag_name) || r.html_url,
             type: 'release'
           }));
 

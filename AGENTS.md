@@ -33,6 +33,7 @@ cargo test --all
 cargo make check-links       # broken internal links / dead #anchors (needs hugo-site/public)
 sh scripts/test-uninstall-docs.sh  # uninstall docs keep data deletion behind its warning
 node hugo-site/tests/try-invite-host.test.mjs  # /try/ opens River on web.freenet.org
+node hugo-site/tests/latest-news-release-link.test.mjs  # front-page release entry links to its announcement (needs hugo-site/public)
 ```
 
 ### Content pulled in at build time

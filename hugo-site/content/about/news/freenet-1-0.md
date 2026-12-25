@@ -4,6 +4,7 @@ date = 2026-12-25T09:00:00-06:00
 author = "Ian Clarke"
 author_link = "https://x.com/sanity"
 tags = ["announcement"]
+release = "v1.0.0"
 description = "Freenet 1.0 is out: a decentralized replacement for the World Wide Web, hosted collectively by the computers of its users."
 summary = "Freenet 1.0 is out: a decentralized replacement for the World Wide Web, hosted collectively by the computers of its users."
 +++

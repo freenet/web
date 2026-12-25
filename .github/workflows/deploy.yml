@@ -200,6 +200,9 @@ jobs:
       - name: Check that the /try/ invitation opens River on web.freenet.org
         run: node hugo-site/tests/try-invite-host.test.mjs
 
+      - name: Check that the front-page release entry links to its announcement post
+        run: node hugo-site/tests/latest-news-release-link.test.mjs
+
       - name: Check mirrored installer syntax and legacy anchors
         run: |
           sh -n hugo-site/static/install.sh
