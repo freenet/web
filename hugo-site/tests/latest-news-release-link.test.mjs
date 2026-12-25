@@ -37,8 +37,14 @@ for (const m of tag.matchAll(/\sdata-([\w-]+)=(?:"([^"]*)"|'([^']*)'|([^\s>]+))/
 // Resolves with the list the script renders after its GitHub fetch settles.
 function render(release) {
   return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("the News script never rendered")), 5000);
     const container = { dataset };
-    Object.defineProperty(container, "innerHTML", { set: resolve });
+    Object.defineProperty(container, "innerHTML", {
+      set: (html) => {
+        clearTimeout(timer);
+        resolve(html);
+      },
+    });
     const context = {
       document: {
         getElementById: (id) => (id === "latest-news-container" ? container : null),
@@ -47,8 +53,12 @@ function render(release) {
       console,
       Date,
     };
-    vm.runInNewContext(script, context);
-    setTimeout(() => reject(new Error("the News script never rendered")), 5000);
+    try {
+      vm.runInNewContext(script, context);
+    } catch (e) {
+      clearTimeout(timer);
+      reject(e);
+    }
   });
 }
 
@@ -76,15 +86,20 @@ function check(name, ok, detail) {
 // GitHub Pages, /v1/contract/web/<key> on the Freenet copy). The announcement
 // link must use the same base, and the post must exist in this build.
 const newsUrl = JSON.parse(dataset.newsItems).find((n) => n.type === "news")?.url ?? "";
-const base = newsUrl.slice(0, newsUrl.indexOf("/about/news/"));
-if (!base && !newsUrl.startsWith("/about/news/")) throw new Error(`unexpected news URL ${newsUrl}`);
+const at = newsUrl.indexOf("/about/news/");
+if (at < 0) throw new Error(`unexpected news URL ${newsUrl}`);
+const base = newsUrl.slice(0, at);
 const rendered = await render(release("v1.0.0"));
 const announced = hrefFor(rendered, "Freenet v1.0.0 Released");
 check(
   "v1.0.0 links to its announcement post",
-  announced === `${base}/about/news/freenet-1-0/` &&
-    existsSync(join(site, "about/news/freenet-1-0/index.html")),
+  announced === `${base}/about/news/freenet-1-0/`,
   `${announced} (expected ${base}/about/news/freenet-1-0/)`,
+);
+check(
+  "the announcement post is in this build",
+  existsSync(join(site, "about/news/freenet-1-0/index.html")),
+  join(site, "about/news/freenet-1-0/index.html"),
 );
 check(
   "the announcement appears once in the News list",
