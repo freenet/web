@@ -5,6 +5,7 @@ author = "Ian Clarke"
 author_link = "https://x.com/sanity"
 tags = ["announcement"]
 description = "Freenet 1.0 is out: a decentralized replacement for the World Wide Web, hosted collectively by the computers of its users."
+summary = "Freenet 1.0 is out: a decentralized replacement for the World Wide Web, hosted collectively by the computers of its users."
 +++
 
 *December 25, 2026 · Ian Clarke*
@@ -17,11 +18,11 @@ creator, inherent control over its users.
 
 People reach Freenet the same way they reach the web: through a web browser, or through native apps
 that talk to Freenet's API. Every website runs on servers that someone owns, pays for, and controls.
-Freenet has no servers. It is a collective of its users: everyone running a node contributes a
-little bandwidth, storage, and processing power, and together those computers host every app on the
-network. Developers write an app, publish it to Freenet, and people load it straight from the
-network. As more people use an app, more peers hold and serve its data, so capacity grows with
-demand.
+Freenet apps need no servers. Freenet is a collective of its users: everyone running a node
+contributes a little bandwidth, storage, and processing power, and together those computers host
+every app on the network. Developers write an app, publish it to Freenet, and people load it
+straight from the network. As more people use an app, more peers hold and serve its data, so
+capacity grows with demand.
 
 People are already building their own systems on it: group chat (River), forums and imageboards
 (Fora), games like FreeChess and a shared 3D voxel world (VoxRedux), a collaborative pixel canvas
@@ -43,9 +44,10 @@ problems we haven't anticipated, we'll fix them.
 
 ### What does 1.0 mean for developers?
 
-1.0 is a commitment to backwards compatibility. We'll keep improving the contract and delegate
-interfaces, but in ways that preserve compatibility with contracts already deployed on the network.
-You can build on Freenet today with confidence that your app will keep working as Freenet evolves.
+1.0 is a commitment to backwards compatibility for applications. We'll keep improving the contract
+and delegate interfaces, but in ways that preserve compatibility with contracts already deployed on
+the network. You can build on Freenet today with confidence that your app will keep working as
+Freenet evolves.
 
 To read more about the design, see the [Freenet whitepaper](/whitepaper/), or check out the
 [Quickstart](/quickstart/), [Tutorial](/build/manual/tutorial/), and [Manual](/build/manual/) to get
@@ -53,7 +55,8 @@ started.
 
 ### Get involved
 
-You can [try Freenet in your browser](/try/), or [download and run your own node](/quickstart/).
+You can [try Freenet in your browser](/try/) through a gateway we host, or [download and run your
+own node](/quickstart/).
 
 If you'd like to meet other Freenet users and developers, come and join us on
 [River](https://river.freenet.org/), our decentralized group chat application.
