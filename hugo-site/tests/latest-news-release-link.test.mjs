@@ -1,12 +1,12 @@
 // Runs the front page's News script from a built site with a stubbed GitHub
 // API and checks where the newest-release entry links. A release that a news
 // post announces (front matter `release = "<tag>"`) must link to that post on
-// freenet.org; any other release still links to its GitHub release page.
+// the same site; any other release still links to its GitHub release page.
 //
 // Usage: node hugo-site/tests/latest-news-release-link.test.mjs [built-site-dir]
 // (default hugo-site/public, so build the site first)
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
@@ -21,9 +21,12 @@ const tag = html.slice(start, html.indexOf(">", start) + 1);
 const script = html.slice(start).match(/<script>([\s\S]*?)<\/script>/)?.[1];
 if (!script) throw new Error("no <script> after latest-news-container");
 
+// Unminified Hugo output escapes more than the minifier leaves behind (a
+// video timestamp's "+" becomes &#43;), so decode numeric references too.
+const named = { quot: '"', apos: "'", lt: "<", gt: ">", amp: "&" };
 const decode = (s) =>
-  s.replace(/&(quot|#34|#39|apos|lt|gt|amp);/g, (_, e) =>
-    ({ quot: '"', "#34": '"', "#39": "'", apos: "'", lt: "<", gt: ">", amp: "&" })[e],
+  s.replace(/&(?:#(\d+)|#x([0-9a-fA-F]+)|(quot|apos|lt|gt|amp));/g, (_, dec, hex, name) =>
+    dec ? String.fromCodePoint(+dec) : hex ? String.fromCodePoint(parseInt(hex, 16)) : named[name],
   );
 const dataset = {};
 for (const m of tag.matchAll(/\sdata-([\w-]+)=(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) {
@@ -31,17 +34,22 @@ for (const m of tag.matchAll(/\sdata-([\w-]+)=(?:"([^"]*)"|'([^']*)'|([^\s>]+))/
   dataset[key] = decode(m[2] ?? m[3] ?? m[4]);
 }
 
-async function render(release) {
-  const container = { dataset, innerHTML: "" };
-  const context = {
-    document: { getElementById: () => container },
-    fetch: async () => ({ json: async () => [release] }),
-    console,
-    Date,
-  };
-  vm.runInNewContext(script, context);
-  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
-  return container.innerHTML;
+// Resolves with the list the script renders after its GitHub fetch settles.
+function render(release) {
+  return new Promise((resolve, reject) => {
+    const container = { dataset };
+    Object.defineProperty(container, "innerHTML", { set: resolve });
+    const context = {
+      document: {
+        getElementById: (id) => (id === "latest-news-container" ? container : null),
+      },
+      fetch: async () => ({ json: async () => [release] }),
+      console,
+      Date,
+    };
+    vm.runInNewContext(script, context);
+    setTimeout(() => reject(new Error("the News script never rendered")), 5000);
+  });
 }
 
 function hrefFor(rendered, title) {
@@ -64,11 +72,24 @@ function check(name, ok, detail) {
   if (!ok) failed = true;
 }
 
-const announced = hrefFor(await render(release("v1.0.0")), "Freenet v1.0.0 Released");
+// Static news entries carry this build's base URL (https://freenet.org on
+// GitHub Pages, /v1/contract/web/<key> on the Freenet copy). The announcement
+// link must use the same base, and the post must exist in this build.
+const newsUrl = JSON.parse(dataset.newsItems).find((n) => n.type === "news")?.url ?? "";
+const base = newsUrl.slice(0, newsUrl.indexOf("/about/news/"));
+if (!base && !newsUrl.startsWith("/about/news/")) throw new Error(`unexpected news URL ${newsUrl}`);
+const rendered = await render(release("v1.0.0"));
+const announced = hrefFor(rendered, "Freenet v1.0.0 Released");
 check(
   "v1.0.0 links to its announcement post",
-  /\/about\/news\/freenet-1-0\/$/.test(announced),
-  announced,
+  announced === `${base}/about/news/freenet-1-0/` &&
+    existsSync(join(site, "about/news/freenet-1-0/index.html")),
+  `${announced} (expected ${base}/about/news/freenet-1-0/)`,
+);
+check(
+  "the announcement appears once in the News list",
+  rendered.split("/about/news/freenet-1-0/").length === 2,
+  rendered,
 );
 
 const unannounced = hrefFor(await render(release("v99.0.0")), "Freenet v99.0.0 Released");
