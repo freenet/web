@@ -440,12 +440,12 @@
       <div class="rv-cli-steps">
         <h4 class="rv-cli-h">1. Install it</h4>
         <a class="rv-btn rv-btn-ghost" href="https://github.com/freenet/river/releases/latest">Download riverctl from GitHub</a>
-        <p>There are builds for Windows and Linux on x86_64, and for Intel and Apple silicon Macs. Unpack the archive and put <code>riverctl</code> somewhere on your <code>PATH</code>.</p>
+        <p>There are builds for Windows and Linux on x86_64, and for Macs (<code>aarch64</code> is Apple silicon, <code>x86_64</code> is Intel). The Linux build needs glibc 2.34 or newer, such as Ubuntu 22.04 or Debian 12. Unpack the archive and put <code>riverctl</code> somewhere on your <code>PATH</code>.</p>
         <p>If macOS blocks the downloaded file, run <code>xattr -d com.apple.quarantine riverctl</code> in its folder.</p>
-        <p>On other systems, or if you have <a href="https://rustup.rs/">Rust</a>, build it from source:</p>
+        <p>On other or older systems, or if you have <a href="https://rustup.rs/">Rust</a>, build it from source:</p>
         <pre class="rv-os-cmd" tabindex="0"><code>cargo install riverctl</code></pre>
         <h4 class="rv-cli-h">2. Join a room</h4>
-        <p>Get an invite on <a href="{{ "quickstart/#step-2-join-the-room" | relURL }}">the quickstart page</a>, open <b>Using riverctl?</b> under it, and copy the code. Then run:</p>
+        <p>On <a href="{{ "quickstart/#step-2-join-the-room" | relURL }}">the quickstart page</a>, click <b>Join the Freenet chat room</b>, then open <b>Using riverctl?</b> and copy the code. Then run:</p>
         <pre class="rv-os-cmd" tabindex="0"><code>riverctl invite accept &lt;invite-code&gt;
 riverctl room list</code></pre>
         <p><a href="https://github.com/freenet/river/blob/main/cli/README.md">Read the full <code>riverctl</code> guide</a></p>

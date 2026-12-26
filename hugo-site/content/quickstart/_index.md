@@ -44,7 +44,8 @@ Clicking the link opens River in your browser and automatically joins you to the
 invite code.
 
 Prefer the terminal? River has a command-line client, `riverctl`, which is a separate download.
-[Install riverctl](/river/#riverctl), then join with the code under **Using riverctl?** above.
+[Install riverctl](/river/#riverctl), then click **Join the Freenet chat room** above and copy the
+code under **Using riverctl?**.
 
 ## Troubleshooting
 
