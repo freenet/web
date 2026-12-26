@@ -25,7 +25,9 @@ contributor disappears tomorrow. The fastest way to see Freenet in action: the
 
 {{< app-screenshot light="/images/apps/river.png" alt="River decentralized group chat interface" >}}
 
-→ [Visit the River page](/river/) · [github.com/freenet/river](https://github.com/freenet/river)
+There is also a command-line client, `riverctl`, for terminals, scripts and bots.
+
+→ [Visit the River page](/river/) · [Install riverctl](/river/#riverctl) · [github.com/freenet/river](https://github.com/freenet/river)
 
 ### Delta {#delta}
 
