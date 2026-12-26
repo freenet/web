@@ -14,16 +14,16 @@ nix run github:freenet/freenet-core/v1.0.0
 Pass flags after `--`:
 
 ```bash
-nix run github:freenet/freenet-core/v1.0.0 -- --config-dir /srv/freenet
+nix run github:freenet/freenet-core/v1.0.0 -- --network-port 31337
 ```
 
-Pin a release tag (`v0.2.136` or newer). The default branch can carry an unreleased version number,
-which prevents auto-updates until a published release catches up. Any supported tag works; the peer
-updates itself to the latest release on first run.
+Pin a release tag (`v0.2.136` or newer) instead of the default branch. The default branch can carry
+an unreleased version number, which stops the peer from auto-updating until a published release
+catches up. The tag does not need to be the latest; the peer updates itself on first run.
 
 ## NixOS
 
-Add the flake and enable `services.freenet-node`:
+Add the flake (`v1.0.0` or newer) and enable `services.freenet-node`:
 
 ```nix
 {
@@ -43,20 +43,25 @@ Add the flake and enable `services.freenet-node`:
 }
 ```
 
-- Options: `services.freenet-node.enable`, `services.freenet-node.package` (defaults to the flake's
-  `freenet-node`), and `services.freenet-node.extraArgs` (passed to `freenet network`).
-- Named `freenet-node` because nixpkgs aliases `services.freenet` to `services.hyphanet`.
+- Under `services.freenet-node`: `enable`, `package` (defaults to the flake's `freenet-node`), and
+  `extraArgs` (passed to `freenet network`).
+- The service is `freenet-node` because nixpkgs aliases `services.freenet` to `services.hyphanet`.
 - State directory and service user home: `/var/lib/freenet` (`0700`).
-- Writing your own systemd unit? Copy the reference unit from
-  [`docs/nix.md`](https://github.com/freenet/freenet-core/blob/main/docs/nix.md#running-it-under-systemd-on-nixos).
+- To write your own systemd unit, start from the complete reference unit in
+  [`docs/nix.md`](https://github.com/freenet/freenet-core/blob/main/docs/nix.md#running-it-under-systemd-on-nixos)
+  using `freenet.packages.${system}.freenet-node` and `StateDirectoryMode = "0700"`.
 
-## Key details
+## Updates and packages
 
-- **Self-updating:** Because `/nix/store` is read-only, `freenet-node` copies the binary once into
-  `$STATE_DIRECTORY/bin/freenet` (or `${XDG_STATE_HOME:-$HOME/.local/state}/freenet/bin/freenet`)
-  and updates it in place from the signed release channel. Check the running version with
-  `freenet --version` on that binary; `nix path-info` only shows the seed version.
-- **Flake outputs:** `packages.freenet-node` (default) runs the supervised, self-updating peer.
-  `packages.freenet` is the bare binary for `nix develop`, CI, and packaging.
-- **More details:** Supervisor exit codes, manual updates, and source-tarball build variables are in
-  [`docs/nix.md`](https://github.com/freenet/freenet-core/blob/main/docs/nix.md).
+Because `/nix/store` is read-only, `freenet-node` copies the binary into
+`$STATE_DIRECTORY/bin/freenet` (or `${XDG_STATE_HOME:-$HOME/.local/state}/freenet/bin/freenet`) and
+updates it in place from the signed release channel. On NixOS, check the running version with
+`sudo -u freenet /var/lib/freenet/bin/freenet --version`; `nix path-info` shows only the version
+built by the flake.
+
+The flake provides two packages: `packages.freenet-node` (`packages.default`) runs the supervised,
+self-updating peer; `packages.freenet` is the bare binary for `nix develop`, CI, and packaging. It
+never updates itself, so do not use it to run a peer.
+
+See [`docs/nix.md`](https://github.com/freenet/freenet-core/blob/main/docs/nix.md) for supervisor
+exit codes, manual updates, and source-tarball build variables.
