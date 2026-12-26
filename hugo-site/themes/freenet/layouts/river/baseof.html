@@ -176,6 +176,15 @@
     .rv-feat span{ color:var(--rv-ink-soft); font-size:.95rem; display:block; margin-top:.12rem; line-height:1.5; }
     @media (max-width:720px){ .rv-features{ grid-template-columns:1fr; } }
 
+    /* riverctl install card */
+    .rv-cli{ margin-top:2.4rem; scroll-margin-top:1.5rem; }
+    .rv-cli-steps{ min-width:0; }
+    .rv-cli-h{ font-family:var(--font-display); font-size:1rem; font-weight:600; margin:0 0 .6rem; }
+    .rv-cli-steps p{ color:var(--rv-ink-soft); font-size:.95rem; line-height:1.5; margin:.7rem 0; }
+    .rv-cli-steps pre + .rv-cli-h{ margin-top:1.5rem; }
+    @media (min-width:621px){ .rv-cli .rv-os-cmd code{ white-space:pre; } }
+    .rv-cli-steps p:last-child{ margin-bottom:0; }
+
     /* compare */
     .rv-compare{ display:grid; gap:.7rem; }
     .rv-crow{ display:grid; grid-template-columns:170px 1fr; gap:1.2rem; align-items:baseline; padding:.85rem 1.1rem; background:var(--rv-card); border:1px solid var(--rv-line); border-radius:11px; }

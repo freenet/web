@@ -424,7 +424,32 @@
       <div class="rv-feat"><span class="rv-fic">{{ partial "inline/rv-check.html" . }}</span><div><b>Public &amp; private rooms</b><span>Public rooms anyone can read, or private rooms only members can decrypt.</span></div></div>
       <div class="rv-feat"><span class="rv-fic">{{ partial "inline/rv-check.html" . }}</span><div><b>Direct messages</b><span>Encrypted one-to-one messages between room members.</span></div></div>
       <div class="rv-feat"><span class="rv-fic">{{ partial "inline/rv-check.html" . }}</span><div><b>Invite links &amp; tree moderation</b><span>Share a link to invite someone; ban a troublemaker and everyone they invited in one click.</span></div></div>
-      <div class="rv-feat"><span class="rv-fic">{{ partial "inline/rv-check.html" . }}</span><div><b>Command-line client</b><span><code>riverctl</code> drives rooms from a script, bots and agents included.</span></div></div>
+      <div class="rv-feat"><span class="rv-fic">{{ partial "inline/rv-check.html" . }}</span><div><b>Command-line client</b><span><code>riverctl</code> drives rooms from a script, bots and agents included. <a href="#riverctl">Install riverctl</a></span></div></div>
+    </div>
+
+    {{/* riverctl. Its GitHub releases hold the repository's "Latest" badge (desktop releases never
+         take it), so /releases/latest always opens the current riverctl downloads. The Copy buttons
+         above are wired up inside #choose only, so there are none here. */}}
+    <div class="rv-card-desktop rv-cli" id="riverctl">
+      <div class="rv-desktop-info">
+        <p class="rv-eyebrow">For terminals, scripts, and bots</p>
+        <h3 class="rv-step-t">Install <code>riverctl</code>, the command-line client</h3>
+        <p>Create and join rooms, send and read messages, and manage members from a terminal. It can print JSON, so scripts, bots, and AI agents can use it too.</p>
+        <p><code>riverctl</code> is a separate download: neither the desktop app nor the Freenet installer includes it. It needs <a href="{{ "quickstart/" | relURL }}">a running Freenet peer</a>, and it keeps its own list of rooms, so rooms you joined in the app don't appear in it automatically.</p>
+      </div>
+      <div class="rv-cli-steps">
+        <h4 class="rv-cli-h">1. Install it</h4>
+        <a class="rv-btn rv-btn-ghost" href="https://github.com/freenet/river/releases/latest">Download riverctl from GitHub</a>
+        <p>There are builds for Windows and Linux on x86_64, and for Intel and Apple silicon Macs. Unpack the archive and put <code>riverctl</code> somewhere on your <code>PATH</code>.</p>
+        <p>If macOS blocks the downloaded file, run <code>xattr -d com.apple.quarantine riverctl</code> in its folder.</p>
+        <p>On other systems, or if you have <a href="https://rustup.rs/">Rust</a>, build it from source:</p>
+        <pre class="rv-os-cmd" tabindex="0"><code>cargo install riverctl</code></pre>
+        <h4 class="rv-cli-h">2. Join a room</h4>
+        <p>Get an invite on <a href="{{ "quickstart/#step-2-join-the-room" | relURL }}">the quickstart page</a>, open <b>Using riverctl?</b> under it, and copy the code. Then run:</p>
+        <pre class="rv-os-cmd" tabindex="0"><code>riverctl invite accept &lt;invite-code&gt;
+riverctl room list</code></pre>
+        <p><a href="https://github.com/freenet/river/blob/main/cli/README.md">Read the full <code>riverctl</code> guide</a></p>
+      </div>
     </div>
   </div>
 </section>
@@ -448,7 +473,7 @@
           <li>Join the live official room or create your own rooms</li>
           <li>Public rooms, end-to-end encrypted private rooms, and encrypted direct messages</li>
           <li>One-click invite links and invitation-tree moderation</li>
-          <li>Command-line client (<code>riverctl</code>)</li>
+          <li>Command-line client (<a href="#riverctl"><code>riverctl</code></a>), a separate download</li>
         </ul>
       </div>
       <div class="rv-status-col">

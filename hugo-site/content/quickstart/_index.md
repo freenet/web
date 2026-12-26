@@ -43,8 +43,8 @@ Click below to join the **Freenet Official** room. A small daily limit helps pro
 Clicking the link opens River in your browser and automatically joins you to the room using the
 invite code.
 
-Prefer the terminal? River has a full-featured CLI, `riverctl`. See the
-[riverctl README](https://github.com/freenet/river/blob/main/cli/README.md) for install and usage.
+Prefer the terminal? River has a command-line client, `riverctl`, which is a separate download.
+[Install riverctl](/river/#riverctl), then join with the code under **Using riverctl?** above.
 
 ## Troubleshooting
 
