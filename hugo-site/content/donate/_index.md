@@ -75,23 +75,3 @@ If you are interested in supporting Freenet at a significant level, we would be 
 </p>
 
 </div>
-
-<div class="funding-section funding-donate-section">
-
-## Donate via PayPal
-
-<a href="https://www.paypal.com/donate?hosted_button_id=EQ9E7DPHB6ETY" class="funding-donate-button">Donate via PayPal</a>
-
-<p class="gk-cta-note">One-time or recurring, no account required.</p>
-
-</div>
-
-<div class="funding-section funding-donate-section funding-ghost-keys">
-
-## Donate via card
-
-<a href="/ghostkey/create/" class="funding-donate-button">Donate via card</a>
-
-<p class="gk-cta-note">Issues a <a href="/ghostkey/">Ghost Key</a>, an anonymous cryptographic identity that works across Freenet apps and can't be linked back to your payment. $1 minimum.</p>
-
-</div>

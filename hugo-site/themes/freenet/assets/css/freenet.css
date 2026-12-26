@@ -1121,9 +1121,7 @@ picture.app-screenshot img {
    decided to give (they clicked "Donate" in the nav) can act immediately,
    without scrolling past "Why Freenet matters" / "About the project" /
    "Major supporters" first. Two equally-weighted columns; wraps to a single
-   column on narrow viewports. The prose stays below unchanged, and the same
-   two options repeat at the bottom of the page for anyone who scrolls down
-   to read first — see .funding-donate-section. */
+   column on narrow viewports. The prose stays below unchanged. */
 .funding-hero-donate {
   display: flex;
   flex-wrap: wrap;
@@ -1204,11 +1202,9 @@ picture.app-screenshot img {
 .funding-donate-button {
   display: inline-block;
   padding: 0.75rem 2rem;
-  /* Explicit rather than inherited: this button now renders inside both a
-     bare <p> (bottom donate sections) and a raw-HTML div with no <p> wrapper
-     (hero CTA), which without this rule pick up different ambient
-     line-heights from their parents and render at different heights.
-     Pinning it here keeps every instance of the button pixel-identical. */
+  /* Explicit rather than inherited so every instance of this button across
+     /donate/ and /ghostkey/ renders at the same height regardless of parent
+     line-height. */
   line-height: 1.5;
   background: var(--color-primary);
   color: var(--fn-on-accent) !important;
@@ -1242,12 +1238,10 @@ picture.app-screenshot img {
 }
 
 /* Doubled selector deliberately raises specificity to (0,2,0). .gk-cta-note
-   is a <p>, so a plain single-class selector here (0,1,0) loses outright to
+   is a <p>, so a plain single-class selector here (0,1,0) loses to
    `.funding-section p` (0,1,1) whenever a note is nested inside a
-   .funding-section container (donate page's bottom CTAs, hero CTA row) — the
-   note silently rendered a different color than on /ghostkey/. Do not drop
-   this back to plain `.gk-cta-note`; that reintroduces the bug regardless of
-   source order in the file (see PR #117 review). */
+   .funding-section container. Do not drop this back to plain `.gk-cta-note`
+   (see PR #117 review). */
 .gk-cta-note.gk-cta-note {
   margin: 0.75rem auto 0 auto;
   max-width: 34rem;
@@ -1266,14 +1260,6 @@ picture.app-screenshot img {
   .gk-cta-note.gk-cta-note {
     color: var(--fn-muted);
   }
-}
-
-/* Ghost Keys donate option — same visual weight as PayPal (funding-donate-button
-   + gk-cta-note), just separated from it with a divider so the two read as
-   distinct, equally-weighted choices rather than one continuous block. */
-.funding-ghost-keys {
-  padding-top: 1.5rem;
-  border-top: 1px solid var(--fn-border);
 }
 
 /* Dark mode — funding page */
@@ -1312,10 +1298,6 @@ picture.app-screenshot img {
 
   .funding-contact a {
     color: var(--fn-accent);
-  }
-
-  .funding-ghost-keys {
-    border-top-color: var(--fn-border);
   }
 }
 
