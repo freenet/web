@@ -1,6 +1,6 @@
 ---
 title: "Funding Freenet"
-description: "Freenet is funded by donations and grants. Donate via PayPal or by card, and optionally receive a Ghost Key, an anonymous identity for Freenet apps."
+description: "Freenet is funded by donations and grants. Donate via PayPal, GitHub Sponsors or card, and optionally receive a Ghost Key, an anonymous identity for Freenet apps."
 date: 2024-06-24
 draft: false
 layout: "funding"
@@ -18,6 +18,11 @@ matters.
 <div class="funding-hero-donate-option">
 <a href="https://www.paypal.com/donate?hosted_button_id=EQ9E7DPHB6ETY" class="funding-donate-button">Donate via PayPal</a>
 <p class="gk-cta-note">One-time or recurring, no account required.</p>
+</div>
+
+<div class="funding-hero-donate-option">
+<a href="https://github.com/sponsors/freenet" class="funding-donate-button">Sponsor on GitHub</a>
+<p class="gk-cta-note">One-time or monthly, using your GitHub account.</p>
 </div>
 
 <div class="funding-hero-donate-option">
