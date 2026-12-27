@@ -23,6 +23,24 @@ launchctl bootout gui/$UID/org.freenet.Freenet 2>/dev/null
 rm -f ~/Library/LaunchAgents/org.freenet.Freenet.plist
 ```
 
+Freenet.app may also have put links to its `freenet` and `fdev` command-line programs in
+`/usr/local/bin`. See where they point:
+
+```bash
+ls -l /usr/local/bin/freenet /usr/local/bin/fdev
+```
+
+If both point into `Freenet.app` (for example
+`/usr/local/bin/freenet -> /Applications/Freenet.app/Contents/MacOS/freenet-bin`), remove them. This
+needs an administrator password:
+
+```bash
+sudo rm -f /usr/local/bin/freenet /usr/local/bin/fdev
+```
+
+If only one of them does, leave the other out of that command, because Freenet.app did not make it.
+`No such file or directory` means there is no link to remove.
+
 <!-- Older pages and cached copies link here from the macOS install tab. Do not rename this anchor. -->
 
 ## macOS (legacy `install.sh` install) {#macos-legacy-installsh-install}
