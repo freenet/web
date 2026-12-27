@@ -3,11 +3,14 @@
 #
 # The macOS install tab used to send anyone upgrading from install.sh to
 # uninstall steps that also deleted the data folder, which holds their keys and
-# River rooms. Two rules keep that from coming back:
+# River rooms. The first two rules keep that from coming back; the third covers
+# the root-owned links that Freenet.app leaves in /usr/local/bin:
 #
-# * the macOS install tab does not link to the uninstall page, and
+# * the macOS install tab does not link to the uninstall page,
 # * on the uninstall page, commands that delete data appear only in the
-#   "Delete your Freenet data" section, after its warning.
+#   "Delete your Freenet data" section, after its warning, and
+# * the macOS app section removes both links, after a command that shows where
+#   they point: another program may own a file with the same name.
 #
 # Usage: sh scripts/test-uninstall-docs.sh [repo-root]
 
@@ -52,6 +55,20 @@ awk '
         exit bad
     }
 ' "$page" >&2 || fail "unsafe data deletion steps in $page"
+
+awk '
+    /^[ \t]*```/ { code = !code; next }
+    !code && /^##? / { in_app = /^## macOS \(DMG install\)/ }
+    in_app && code && /^ls -l \/usr\/local\/bin\/freenet \/usr\/local\/bin\/fdev$/ { checked = 1 }
+    in_app && code && /^sudo rm -f \/usr\/local\/bin\/freenet \/usr\/local\/bin\/fdev$/ {
+        removed = 1
+        if (!checked) { printf "line %d removes the links before checking them\n", NR; bad = 1 }
+    }
+    END {
+        if (!removed) { print "the macOS app section does not remove the /usr/local/bin links"; bad = 1 }
+        exit bad
+    }
+' "$page" >&2 || fail "missing or unsafe /usr/local/bin link steps in $page"
 
 [ "$status" -eq 0 ] && echo "uninstall docs: ok"
 exit "$status"
