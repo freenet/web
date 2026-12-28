@@ -296,7 +296,7 @@ If you are in a position to make a larger contribution or grant please
 No. Freenet has no cryptocurrency or token, and none is required to use the network.
 
 Third parties have independently created cryptocurrencies using the Freenet name. These are
-unaffiliated with Freenet and were created without our authorization.
+unaffiliated with Freenet and were created without our authorization or endorsement.
 
 Freenet Project Inc., the nonprofit behind Freenet, welcomes unconditional donations, including
 donations derived from cryptocurrency trading fees, and has received such donations. Acceptance of a
