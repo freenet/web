@@ -291,6 +291,20 @@ If you are in a position to make a larger contribution or grant please
 {{< email-protect "gro.teneerf@nai" "email Ian" >}} or reach out to him on
 [𝕏](https://x.com/sanity).
 
+# Does Freenet have a cryptocurrency? {#does-freenet-have-a-cryptocurrency}
+
+No. Freenet has no cryptocurrency or token, and none is required to use the network.
+
+Third parties have independently created cryptocurrencies using the Freenet name. These are
+unaffiliated with Freenet and were created without our authorization.
+
+Freenet Project Inc., the nonprofit behind Freenet, welcomes unconditional donations, including
+donations derived from cryptocurrency trading fees, and has received such donations. Acceptance of a
+donation does not imply endorsement.
+
+We do not endorse or recommend purchasing any cryptocurrency. If you'd like to support Freenet, you
+can [donate directly](/donate).
+
 # Can I install Freenet on a drive other than C: on Windows? {#can-i-install-freenet-on-a-drive-other-than-c-on-windows}
 
 Yes. The program and its data are stored separately, and the data is the part that grows.
