@@ -194,6 +194,13 @@ jobs:
       - name: Check internal links
         run: cargo make check-links
 
+      # Only publish-freenet.yml uses this script, and it runs after a merge;
+      # test it here too so that a pull request that breaks it fails.
+      - name: Test the Freenet copy's link rewriter
+        run: python3 scripts/rewrite-paths.py --self-test
+
+      # publish-freenet.yml runs the content checks below as well: add a new one
+      # to both.
       - name: Check that uninstall docs do not delete data by accident
         run: sh scripts/test-uninstall-docs.sh
 

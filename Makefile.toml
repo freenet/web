@@ -1,3 +1,5 @@
+# cargo-make runs every `script` below with `set -e`, so a failing command stops
+# the task; the scripts do not need to say so themselves.
 [config]
 default_to_workspace = false
 
@@ -161,8 +163,10 @@ rm -f "$OUT/js/msgpack.min.js" "$OUT/js/nacl.min.js" "$OUT/js/nacl-util.min.js"
 
 # Rewrite hardcoded absolute image paths in HTML content to use the contract baseURL.
 # Templates use Hugo's relURL (handled automatically), but raw HTML in markdown
-# (e.g., <img src="/img/foo.webp">) needs rewriting.
+# (e.g., <img src="/img/foo.webp">) needs rewriting. Links to the /ghostkey pages
+# removed above are pointed at freenet.org.
 BASE="/v1/contract/web/${CONTRACT_KEY}"
+python3 scripts/rewrite-paths.py --self-test
 python3 scripts/rewrite-paths.py "$OUT" "$BASE"
 
 echo ""

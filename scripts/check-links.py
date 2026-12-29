@@ -4,10 +4,11 @@
 Usage: python3 scripts/check-links.py [output-dir]
        python3 scripts/check-links.py --self-test
 
-Checks every same-site reference in the built HTML for two failure modes:
+Checks every same-site reference in the built HTML for three failure modes:
 
-* the target page or file does not exist in the output, and
-* the target page exists but has no element with the ``#fragment`` id.
+* the target page or file does not exist in the output,
+* the target page exists but has no element with the ``#fragment`` id, and
+* an alias page (a meta-refresh stub) redirects to something that is not there.
 
 The second one is what motivated this script: a FAQ entry was deleted in March
 2025 but its table-of-contents link was left behind, so
@@ -199,12 +200,12 @@ def page_key(pages, path):
     return candidate if candidate in pages else None
 
 
-def follow_redirects(pages, hosts, key):
+def follow_redirects(root, pages, hosts, key):
     """Chase meta-refresh alias stubs to the page that actually has content.
 
     Returns ``(key, None)`` on success, ``(None, None)`` if the chain leaves
-    the site (not ours to verify), or ``(None, reason)`` if it does not land
-    anywhere real.
+    the site (not ours to verify) or ends at a file that is not a page (it has
+    no ids to look up), or ``(None, reason)`` if it does not land anywhere real.
     """
     base_host = "https://" + sorted(hosts)[0]
     seen = set()
@@ -221,8 +222,11 @@ def follow_redirects(pages, hosts, key):
         target = urllib.parse.urlparse(urllib.parse.urljoin(base_host + key, page.redirect_to))
         if (target.hostname or "").lower() not in hosts:
             return None, None  # redirected off-site; the fragment is not ours
-        next_key = page_key(pages, urllib.parse.unquote(target.path))
+        path = urllib.parse.unquote(target.path)
+        next_key = page_key(pages, path)
         if next_key is None:
+            if resolves_to_file(root, path):
+                return None, None
             return None, "redirect target does not exist"
         key = next_key
     return None, "redirect chain longer than %d hops" % MAX_REDIRECTS
@@ -238,6 +242,13 @@ def check(root):
     base_host = "https://" + sorted(hosts)[0]
     broken = []
     for source_key, page in sorted(pages.items()):
+        # Check every alias itself, not only the ones followed for a #fragment
+        # below: most links to an alias have none, and an old URL that only
+        # other sites link to has to work too.
+        if page.redirect_to:
+            _resolved, reason = follow_redirects(root, pages, hosts, source_key)
+            if reason is not None:
+                broken.append((source_key, page.redirect_to, reason))
         for reference in page.references:
             url = urllib.parse.urlparse(urllib.parse.urljoin(base_host + source_key, reference))
             if url.scheme not in ("http", "https"):
@@ -265,7 +276,7 @@ def check(root):
             # page can carry a meta refresh and still be the fragment's home.
             if fragment in pages[target_key].ids:
                 continue
-            resolved, reason = follow_redirects(pages, hosts, target_key)
+            resolved, reason = follow_redirects(root, pages, hosts, target_key)
             if resolved is None:
                 if reason is not None:
                     broken.append((source_key, reference, reason))
@@ -341,6 +352,7 @@ def self_test():
             <a href="/chain-1/#anything">BAD: chain longer than the hop cap</a>
             <a href="/dangling-alias/#anything">BAD: alias to a page that is not there</a>
             <a href="/offsite-alias/#anything">good: alias leaves the site, not ours to check</a>
+            <a href="/file-alias/#page=2">good: alias to a file, which has no ids to check</a>
             <a href="/documented/#really-here">good: refresh in body is not an alias</a>
             <a href="/body-refresh/#what-is-freenet">BAD: body refresh is not an alias to follow</a>
             <a href="/head-refresh-with-id/#own">good: page owns the id, so do not follow</a>
@@ -385,6 +397,16 @@ def self_test():
         write(
             "offsite-alias/index.html",
             '<head><meta http-equiv="refresh" content="0; url=https://example.com/faq/"></head>',
+        )
+        write(
+            "file-alias/index.html",
+            '<head><meta http-equiv="refresh" content="0; url=/paper.pdf"></head>',
+        )
+        # Nothing links here: an old URL kept alive only for other sites' links
+        # has to work too.
+        write(
+            "unlinked-alias/index.html",
+            '<head><meta http-equiv="refresh" content="0; url=/removed-page/"></head>',
         )
         # A page can carry a head refresh and still be the fragment's own home;
         # its ids must be consulted before the redirect is followed.
@@ -442,7 +464,13 @@ def self_test():
                 "https://freenet.org:443/nope/",
                 "/%2e%2e/%2e%2e/etc/hostname",
                 "https://sitemap-host.example/nope/",
+                # The alias pages themselves, named by where they redirect to.
+                "/removed-page/",
+                "/never-built/",
+                "/loop-a/",
+                "/loop-b/",
             ]
+            + ["/chain-%d/" % (hop + 1) for hop in range(1, MAX_REDIRECTS + 2)]
         )
         if found != expected:
             print("self-test FAILED", file=sys.stderr)
