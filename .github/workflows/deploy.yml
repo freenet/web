@@ -194,10 +194,14 @@ jobs:
       - name: Check internal links
         run: cargo make check-links
 
-      # Only publish-freenet.yml uses this script, and it runs after a merge;
-      # test it here too so that a pull request that breaks it fails.
-      - name: Test the Freenet copy's link rewriter
-        run: python3 scripts/rewrite-paths.py --self-test
+      # publish-freenet.yml builds the copy of the site that is published on
+      # Freenet, but only after a merge. Build it here too, with a made-up key,
+      # so that a pull request that breaks one of its links fails: the build
+      # checks its own links.
+      - name: Build and check the Freenet copy
+        run: cargo make build-freenet
+        env:
+          FREENET_CONTRACT_KEY: TESTKEY
 
       # publish-freenet.yml runs the content checks below as well: add a new one
       # to both.
