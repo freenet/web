@@ -95,6 +95,11 @@ ls -d /etc/systemd/system/freenet.service /etc/sv/freenet /etc/runit/sv/freenet 
   PATH, and keep `--system` so that any data you choose to delete is yours rather than root's.
   Without `sudo` the command cannot remove the service, and stops with an error. The `uninstall.sh`
   fallback does not remove a system-wide service either, but it prints the commands that do.
+- **It prints a runit or OpenRC path, but you wrote that service yourself:** on runit,
+  `uninstall --system` stops your service and deletes its whole folder anyway, so copy the folder
+  somewhere else first if you want to keep it. On OpenRC, it neither stops your service nor deletes
+  your `/etc/init.d/freenet` script, so stop the service yourself before you uninstall, and delete
+  the script if you no longer want it.
 - **It prints nothing** (a user service, or no service): run `freenet uninstall` without `sudo`.
   Under `sudo` it would look for root's Freenet instead of yours. If you started Freenet by hand or with
   the installer's loop, press Ctrl+C in that terminal first, because uninstalling does not stop it.

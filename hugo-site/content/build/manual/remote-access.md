@@ -60,7 +60,7 @@ overlay address; replace it with yours (`tailscale ip -4` prints it).
 | | Listen on the overlay address | Listen on every interface |
 | --- | --- | --- |
 | Where you set it | `config.toml` | A flag or environment variable, on every start |
-| Works with | Any install outside Docker | The Linux service, or a node you start yourself |
+| Works with | Any install outside Docker | The systemd service on Linux, or a node you start yourself |
 | Who can connect | Devices on the overlay, but it is not a firewall (see below) | Devices on the overlay and on your LAN |
 | `http://127.0.0.1:7509/` on the node's own machine | Stops working | Keeps working |
 
@@ -94,7 +94,8 @@ Before you choose this method, know that:
   then stay stopped. Once the overlay is up, run
   `systemctl --user reset-failed freenet` and `systemctl --user start freenet` (with
   `sudo systemctl` instead of `systemctl --user` for a system-wide install). For a
-  runit or OpenRC service, run `sudo ~/.local/bin/freenet service restart`.
+  runit or OpenRC service, run `sudo ~/.local/bin/freenet service restart` (with `doas`
+  if you have no `sudo`).
 
 ### Listen on every interface
 
@@ -129,6 +130,9 @@ Environment=FREENET_ALLOWED_SOURCE_CIDRS=100.64.0.0/10
 Then restart it with `systemctl --user restart freenet` (or
 `sudo systemctl restart freenet`). Use `systemctl edit` rather than changing
 `freenet.service` itself: an edited unit file no longer gets Freenet's updates to it.
+
+These service steps are for systemd only. With a runit or OpenRC service,
+[listen on the overlay address](#listen-on-the-overlay-address) instead.
 
 To allow several ranges, separate them with commas or repeat the flag. IPv6 ranges
 work too, but Tailscale's own (`fd7a:115c:a1e0::/48`) is private address space and
