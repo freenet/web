@@ -80,7 +80,12 @@ async function loadForm({ api = okApi, stripe = {}, storage = {}, storageBlocked
         storage[key] = String(value);
       },
     },
-    console: { log: (...args) => calls.logged.push(JSON.stringify(args)), error() {}, warn() {} },
+    console: Object.fromEntries(
+      ["log", "warn", "error"].map((level) => [
+        level,
+        (...args) => calls.logged.push(JSON.stringify(args)),
+      ]),
+    ),
     fetch: async (url, { body }) => {
       const path = url.split("/").at(-1);
       const request = JSON.parse(body);
@@ -361,14 +366,22 @@ test("a paid donor still gets their key if they change the tier before the check
 });
 
 test("if the lost payment did not go through, Donate sends it again", async () => {
-  const replies = [LOST, {}];
-  const form = await readyForm({ stripe: { confirmPayment: async () => replies.shift() } });
-  await form.submit();
-  assert.match(form.element("payment-message").textContent, /not be charged twice/);
-  await form.submit();
-  assert.deepEqual(form.calls.confirm, [500, 500]);
-  assert.deepEqual(form.calls.visited, []);
-  assert.equal(form.element("payment-message").textContent, "");
+  // requires_action: the reply was lost during a 3-D Secure prompt.
+  for (const status of ["requires_payment_method", "requires_action"]) {
+    const replies = [LOST, {}];
+    const form = await readyForm({
+      stripe: {
+        confirmPayment: async () => replies.shift(),
+        retrievePaymentIntent: async () => ({ paymentIntent: { id: "pi_1", status } }),
+      },
+    });
+    await form.submit();
+    assert.match(form.element("payment-message").textContent, /not be charged twice/);
+    await form.submit();
+    assert.deepEqual(form.calls.confirm, [500, 500]);
+    assert.deepEqual(form.calls.visited, []);
+    assert.equal(form.element("payment-message").textContent, "");
+  }
 });
 
 test("if the lost payment did not go through, a new tier is the one charged", async () => {
@@ -396,6 +409,38 @@ test("while a payment is in doubt, Donate only checks it", async () => {
     assert.deepEqual(form.calls.confirm, [500]);
     assert.equal(form.calls.visited.length, 1);
   }
+});
+
+test("an incomplete card form does not settle a payment that was in doubt", async () => {
+  const replies = [LOST, { error: { type: "validation_error", message: "Incomplete." } }];
+  const checks = [LOST, { paymentIntent: UNPAID }, { paymentIntent: PAID }];
+  const form = await readyForm({
+    stripe: {
+      confirmPayment: async () => replies.shift(),
+      retrievePaymentIntent: async () => checks.shift(),
+    },
+  });
+  await form.submit();
+  await form.submit();
+  assert.equal(form.element("payment-message").textContent, "Incomplete.");
+  await form.submit();
+  assert.equal(form.calls.visited.length, 1);
+});
+
+test("the advice to keep the page open stays while a tier change is in flight", async () => {
+  let release;
+  const form = await readyForm({
+    api: (path) =>
+      path === "update-donation" ? new Promise((r) => (release = () => r(reply))) : reply,
+    stripe: { confirmPayment: async () => LOST },
+  });
+  await form.submit();
+  form.pick("20");
+  await settle();
+  assert.match(form.element("payment-message").textContent, /Keep this page open/);
+  release();
+  await settle();
+  assert.equal(form.element("payment-message").textContent, "");
 });
 
 test("a canceled payment tells the donor to start again", async () => {
@@ -485,7 +530,12 @@ test("a page restored by the Back button is reloaded", async () => {
 });
 
 test("the client secret is not logged or stored", async () => {
-  const form = await readyForm();
+  const error = { ...LOST.error, payment_intent: { ...PAID, client_secret: "secret" } };
+  const form = await readyForm({
+    stripe: { confirmPayment: async () => ({ error }), retrievePaymentIntent: async () => ({ error }) },
+  });
+  await form.submit();
+  assert(form.calls.logged.length > 0);
   assert.equal(form.storage.clientSecret, undefined);
   assert(!form.calls.logged.some((line) => line.includes("secret")));
 });

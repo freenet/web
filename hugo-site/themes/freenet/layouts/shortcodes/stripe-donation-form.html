@@ -250,9 +250,11 @@
   }
 
   async function onAmountChange() {
-    showMessage('');
+    // Advice about a payment in doubt stays until the change succeeds.
+    if (!paymentInDoubt) showMessage('');
     try {
       await syncAmount();
+      showMessage('');
     } catch (error) {
       console.error('Error changing the donation amount:', error);
       // The amount of a payment that went through cannot be changed.
@@ -337,8 +339,9 @@
     try {
       if (paymentInDoubt) {
         // Go on only if Stripe says the payment still needs something from the
-        // donor. Otherwise the card form could hide the message above behind a
-        // complaint about an empty field.
+        // donor, such as a 3-D Secure prompt that was cut off: that status does
+        // not change until they try again. Otherwise the card form could hide
+        // the message above behind a complaint about an empty field.
         const status = await checkPayment();
         if (!status.startsWith('requires_')) return;
         showMessage('');
@@ -368,7 +371,8 @@
         }
       }
     } catch (error) {
-      console.error('Error submitting the donation:', error);
+      // Not the whole object: Stripe's can hold the client secret.
+      console.error('Error submitting the donation:', error.type, error.code, error.message);
       if (paymentInDoubt) {
         await checkPayment();
       } else {
