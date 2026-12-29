@@ -11,8 +11,9 @@ This script rewrites ALL href/src/srcset URLs that start with "/" (but not
 "//" protocol-relative or external URLs) to prepend the base path. Paths that
 already start with the base path are left unchanged.
 
-The Ghost Key pages need a server, so `cargo make build-freenet` leaves them out
-of the Freenet copy. Links to them go to freenet.org instead.
+`cargo make build-freenet` leaves the Ghost Key pages and the slides of talks out
+of the Freenet copy, because they do not work there. Links to them go to
+freenet.org instead, and sitemap.xml does not list them.
 """
 
 import os
@@ -21,8 +22,11 @@ import sys
 
 PUBLIC_SITE = "https://freenet.org"
 
+# The pages that build-freenet in Makefile.toml deletes.
 # /ghostkey, /ghostkey/create/, /ghostkey?x, /ghostkey#y; not /ghostkey-news/.
-GHOSTKEY_PATH = re.compile(r"/ghostkey(?![^/?#])")
+NOT_IN_COPY = re.compile(r"/(?:ghostkey|presentations)(?![^/?#])")
+
+SITEMAP_ENTRY = re.compile(r"<url>\s*<loc>([^<]*)</loc>.*?</url>\s*", re.DOTALL)
 
 # A start tag. Only text inside one is rewritten, so that a page can show
 # `href="/about/"` as an example.
@@ -49,7 +53,7 @@ def rewrite_url(url, base):
         return url
     in_base = url.startswith(base) and url[len(base) :][:1] in ("", "/", "?", "#")
     path = url[len(base) :] if in_base else url
-    if GHOSTKEY_PATH.match(path):
+    if NOT_IN_COPY.match(path):
         return PUBLIC_SITE + path
     return base + path
 
@@ -76,6 +80,22 @@ def rewrite_html(content, base):
         return SRCSET_ATTR.sub(with_value(rewrite_srcset), tag)
 
     return TAG.sub(rewrite_tag, content)
+
+
+def prune_sitemap(content, base):
+    """Drop the entries of pages that are only on freenet.org."""
+
+    def keep(m):
+        return "" if rewrite_url(m.group(1).strip(), base).startswith(PUBLIC_SITE) else m.group(0)
+
+    return SITEMAP_ENTRY.sub(keep, content)
+
+
+def rewrite_feed(content, base):
+    """Point a feed's <link> and <guid> at freenet.org for pages that are only there."""
+    return re.sub(
+        r"(?<=>)[^<>\s]+(?=</(?:link|guid)>)", lambda m: rewrite_url(m.group(0), base), content
+    )
 
 
 def self_test():
@@ -136,6 +156,8 @@ def self_test():
         ),
         ("<a href=/ghostkey>", "<a href=https://freenet.org/ghostkey>"),
         ("<a href=/ghostkey-news/>", "<a href=BASE/ghostkey-news/>"),
+        # So do links to the slides of a talk.
+        ("<a href=/presentations/a-talk/>", "<a href=https://freenet.org/presentations/a-talk/>"),
     ]
     failed = 0
     for source, expected in cases:
@@ -148,6 +170,11 @@ def self_test():
                 failed += 1
                 break
 
+    entry = "<url><loc>" + base + "%s</loc><lastmod>2026-01-01</lastmod></url>"
+    kept = entry % "/about/" + entry % "/ghostkey-news/"
+    sitemap = "<urlset>%s</urlset>"
+    full = entry % "/ghostkey/" + kept + entry % "/ghostkey/create/"
+
     # The same through main(), on files.
     with tempfile.TemporaryDirectory(prefix="rewrite-paths-selftest-") as root:
         page, other = os.path.join(root, "a", "index.html"), os.path.join(root, "a.txt")
@@ -155,9 +182,21 @@ def self_test():
         for path in (page, other):
             with open(path, "w", encoding="utf-8") as f:
                 f.write("<a href=/café/>")
+        sitemap_path = os.path.join(root, "sitemap.xml")
+        with open(sitemap_path, "w", encoding="utf-8") as f:
+            f.write(sitemap % full)
+        feed_path = os.path.join(root, "a", "feed.xml")
+        feed = "<link>%s/about/</link><link>%s/presentations/a-talk/</link>"
+        with open(feed_path, "w", encoding="utf-8") as f:
+            f.write(feed % (base, base))
         with contextlib.redirect_stdout(io.StringIO()):
             status = main(["rewrite-paths.py", root, base + "/"])
-        for path, expected in ((page, "<a href=%s/café/>" % base), (other, "<a href=/café/>")):
+        for path, expected in (
+            (page, "<a href=%s/café/>" % base),
+            (other, "<a href=/café/>"),
+            (sitemap_path, sitemap % kept),
+            (feed_path, feed % (base, PUBLIC_SITE)),
+        ):
             with open(path, encoding="utf-8") as f:
                 got = f.read()
             if status != 0 or got != expected:
@@ -181,17 +220,23 @@ def main(argv):
     count = 0
     for root, _dirs, files in os.walk(output_dir):
         for fname in files:
-            if not fname.endswith(".html"):
-                continue
             path = os.path.join(root, fname)
+            if fname.endswith(".html"):
+                rewrite = rewrite_html
+            elif path == os.path.join(output_dir, "sitemap.xml"):
+                rewrite = prune_sitemap
+            elif fname == "feed.xml":
+                rewrite = rewrite_feed
+            else:
+                continue
             with open(path, encoding="utf-8") as f:
                 content = f.read()
-            new_content = rewrite_html(content, base)
+            new_content = rewrite(content, base)
             if new_content != content:
                 with open(path, "w", encoding="utf-8") as f:
                     f.write(new_content)
                 count += 1
-    print(f"Rewrote paths in {count} HTML files")
+    print(f"Rewrote paths in {count} files")
     return 0
 
 

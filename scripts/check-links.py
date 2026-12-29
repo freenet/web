@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail the build if the generated site contains a broken internal link.
 
-Usage: python3 scripts/check-links.py [output-dir]
+Usage: python3 scripts/check-links.py [output-dir [base-path]]
        python3 scripts/check-links.py --self-test
 
 Checks every same-site reference in the built HTML for three failure modes:
@@ -18,6 +18,13 @@ before a user reported it. Hugo does not verify fragments, and neither did CI.
 Links to other sites are left alone so the check stays deterministic and
 offline. The site's own hostname is read from the generated sitemap, so a build
 with a non-default ``baseURL`` is still checked rather than silently skipped.
+
+Every page listed in sitemap.xml has to exist too.
+
+Give the base path (``/v1/contract/web/<key>``) to check the copy of the site that
+is published on Freenet. Every link to the copy itself has to start with it, since
+anything else at that address belongs to the Freenet node, and a link to freenet.org
+is then a link to another site.
 """
 
 import os
@@ -30,6 +37,10 @@ from html.parser import HTMLParser
 # internal whatever baseURL a particular build used; whatever host the build
 # itself emitted is added to this set at run time (see site_hosts).
 PRODUCTION_HOSTS = {"freenet.org", "www.freenet.org"}
+
+# Stands for "this site" when checking the Freenet copy, which has no hostname of
+# its own: any node can serve it.
+FREENET_COPY_HOSTS = {"freenet-copy.invalid"}
 
 # Attributes that name something which has to exist in the output. Anchors are
 # the reason this script exists, but a missing image or stylesheet is just as
@@ -59,6 +70,8 @@ ALWAYS_VALID_FRAGMENTS = {"top"}
 FRAGMENT_IS_DATA_PAGES = {"/open/index.html"}
 
 MAX_REDIRECTS = 5
+
+OUTSIDE_BASE = "does not start with the base path"
 
 # <meta http-equiv=refresh content="0; url=..."> — only meaningful in <head>,
 # which is where Hugo puts it for an alias page.
@@ -156,6 +169,15 @@ def load_pages(root):
     return pages
 
 
+def sitemap_locs(root):
+    """The page URLs listed in sitemap.xml; none if there is no sitemap."""
+    sitemap = os.path.join(root, "sitemap.xml")
+    if not os.path.isfile(sitemap):
+        return []
+    with open(sitemap, encoding="utf-8", errors="replace") as handle:
+        return SITEMAP_LOC_RE.findall(handle.read())
+
+
 def site_hosts(root):
     """The hostnames that mean "this site".
 
@@ -164,14 +186,10 @@ def site_hosts(root):
     instead of silently treating its own links as external.
     """
     hosts = set(PRODUCTION_HOSTS)
-    sitemap = os.path.join(root, "sitemap.xml")
-    if os.path.isfile(sitemap):
-        with open(sitemap, encoding="utf-8", errors="replace") as handle:
-            match = SITEMAP_LOC_RE.search(handle.read())
-        if match:
-            hostname = urllib.parse.urlparse(match.group(1)).hostname
-            if hostname:
-                hosts.add(hostname.lower())
+    for loc in sitemap_locs(root)[:1]:
+        hostname = urllib.parse.urlparse(loc).hostname
+        if hostname:
+            hosts.add(hostname.lower())
     return hosts
 
 
@@ -200,14 +218,38 @@ def page_key(pages, path):
     return candidate if candidate in pages else None
 
 
-def follow_redirects(root, pages, hosts, key):
+def locate(reference, source_key, hosts, base):
+    """Resolve a reference made by the file ``source_key`` as a browser would.
+
+    Returns ``None`` if it is not a link to this site, else ``(path, fragment)``.
+    The path is relative to the output directory, or ``None`` if the link misses
+    the base path the site is served under.
+    """
+    # Any of our own hosts will do: urljoin resolves the path the same way
+    # whichever it is, and it only has to be one we call internal.
+    page_url = "https://" + sorted(hosts)[0] + base + source_key
+    url = urllib.parse.urlparse(urllib.parse.urljoin(page_url, reference))
+    if url.scheme not in ("http", "https"):
+        return None  # mailto:, data:, javascript:, ...
+    if (url.hostname or "").lower() not in hosts:
+        return None  # another site; not ours to verify
+    # Hugo writes paths as raw UTF-8 but emits hrefs percent-encoded, so
+    # everything downstream works on the decoded path.
+    path = urllib.parse.unquote(url.path)
+    if (path + "/").startswith(base + "/"):
+        path = path[len(base) :] or "/"
+    else:
+        path = None
+    return path, urllib.parse.unquote(url.fragment)
+
+
+def follow_redirects(root, pages, hosts, base, key):
     """Chase meta-refresh alias stubs to the page that actually has content.
 
     Returns ``(key, None)`` on success, ``(None, None)`` if the chain leaves
     the site (not ours to verify) or ends at a file that is not a page (it has
     no ids to look up), or ``(None, reason)`` if it does not land anywhere real.
     """
-    base_host = "https://" + sorted(hosts)[0]
     seen = set()
     # Bounded by iteration, not by len(seen): a two-page cycle revisits the
     # same keys forever without growing the set, so counting hops is what
@@ -219,10 +261,12 @@ def follow_redirects(root, pages, hosts, key):
         if key in seen:
             return None, "redirect loop"
         seen.add(key)
-        target = urllib.parse.urlparse(urllib.parse.urljoin(base_host + key, page.redirect_to))
-        if (target.hostname or "").lower() not in hosts:
+        target = locate(page.redirect_to, key, hosts, base)
+        if target is None:
             return None, None  # redirected off-site; the fragment is not ours
-        path = urllib.parse.unquote(target.path)
+        path, _fragment = target
+        if path is None:
+            return None, OUTSIDE_BASE
         next_key = page_key(pages, path)
         if next_key is None:
             if resolves_to_file(root, path):
@@ -232,33 +276,32 @@ def follow_redirects(root, pages, hosts, key):
     return None, "redirect chain longer than %d hops" % MAX_REDIRECTS
 
 
-def check(root):
+def check(root, base=""):
     """Return ``(page_count, broken)`` where broken is a list of
     ``(page, reference, reason)``."""
     pages = load_pages(root)
-    hosts = site_hosts(root)
-    # Any of our own hosts works as the base: urljoin resolves the path the
-    # same way whichever it is, and it only has to be one we call internal.
-    base_host = "https://" + sorted(hosts)[0]
+    hosts = FREENET_COPY_HOSTS if base else site_hosts(root)
     broken = []
+    for loc in sitemap_locs(root):
+        target = locate(loc, "/sitemap.xml", hosts, base)
+        if target is None or target[0] is None or page_key(pages, target[0]) is None:
+            broken.append(("/sitemap.xml", loc, "not a page of this site"))
     for source_key, page in sorted(pages.items()):
         # Check every alias itself, not only the ones followed for a #fragment
         # below: most links to an alias have none, and an old URL that only
         # other sites link to has to work too.
         if page.redirect_to:
-            _resolved, reason = follow_redirects(root, pages, hosts, source_key)
+            _resolved, reason = follow_redirects(root, pages, hosts, base, source_key)
             if reason is not None:
                 broken.append((source_key, page.redirect_to, reason))
         for reference in page.references:
-            url = urllib.parse.urlparse(urllib.parse.urljoin(base_host + source_key, reference))
-            if url.scheme not in ("http", "https"):
-                continue  # mailto:, data:, javascript:, ...
-            if (url.hostname or "").lower() not in hosts:
-                continue  # another site; not ours to verify
-            fragment = urllib.parse.unquote(url.fragment)
-            # Hugo writes paths as raw UTF-8 but emits hrefs percent-encoded,
-            # so everything downstream works on the decoded path.
-            path = urllib.parse.unquote(url.path)
+            target = locate(reference, source_key, hosts, base)
+            if target is None:
+                continue
+            path, fragment = target
+            if path is None:
+                broken.append((source_key, reference, OUTSIDE_BASE))
+                continue
 
             target_key = page_key(pages, path)
             if target_key is None:
@@ -276,7 +319,7 @@ def check(root):
             # page can carry a meta refresh and still be the fragment's home.
             if fragment in pages[target_key].ids:
                 continue
-            resolved, reason = follow_redirects(root, pages, hosts, target_key)
+            resolved, reason = follow_redirects(root, pages, hosts, base, target_key)
             if resolved is None:
                 if reason is not None:
                     broken.append((source_key, reference, reason))
@@ -287,8 +330,8 @@ def check(root):
     return len(pages), broken
 
 
-def report(root):
-    total, broken = check(root)
+def report(root, base=""):
+    total, broken = check(root, base)
     if total == 0:
         print("No HTML pages found in %s (build the site first)" % root, file=sys.stderr)
         return 2
@@ -316,11 +359,11 @@ def self_test():
     import shutil
     import tempfile
 
-    root = tempfile.mkdtemp(prefix="check-links-selftest-")
+    root = scratch = tempfile.mkdtemp(prefix="check-links-selftest-")
     try:
 
         def write(path, body):
-            full = os.path.join(root, path)
+            full = os.path.join(scratch, path)
             os.makedirs(os.path.dirname(full), exist_ok=True)
             with open(full, "w", encoding="utf-8") as handle:
                 handle.write(body)
@@ -377,7 +420,7 @@ def self_test():
         write(
             "sitemap.xml",
             '<?xml version="1.0"?><urlset><url><loc>https://sitemap-host.example/about/</loc>'
-            "</url></urlset>",
+            "</url><url><loc>https://sitemap-host.example/unbuilt/</loc></url></urlset>",
         )
         write("about/index.html", "<p>hi</p>")
         write("open/index.html", "<p>reads location.hash</p>")
@@ -467,6 +510,7 @@ def self_test():
                 "https://freenet.org:443/nope/",
                 "/%2e%2e/%2e%2e/etc/hostname",
                 "https://sitemap-host.example/nope/",
+                "https://sitemap-host.example/unbuilt/",
                 # The alias pages themselves, named by where they redirect to.
                 "/removed-page/",
                 "/never-built/",
@@ -495,10 +539,58 @@ def self_test():
         finally:
             shutil.rmtree(empty, ignore_errors=True)
 
-        print("self-test passed (%d expected failures detected)" % len(expected))
+        # The copy published on Freenet, served under a base path.
+        base = "/v1/contract/web/KEY"
+        root = os.path.join(root, "freenet-copy")
+        write(
+            "freenet-copy/index.html",
+            """
+            <a href="BASE">good: the front page</a>
+            <a href="BASE/about/#team">good page and fragment</a>
+            <a href="about/">good relative link</a>
+            <a href="https://freenet.org/ghostkey/">good: another site, seen from here</a>
+            <a href="BASE/about/#gone">BAD fragment</a>
+            <img src="BASE/slides/missing.svg?v=3">
+            <a href="/about/">BAD: belongs to the node, not to the copy</a>
+            <a href="BASE-2/about/">BAD: another contract</a>
+            """.replace("BASE", base),
+        )
+        write("freenet-copy/about/index.html", '<h2 id="team">Team</h2>')
+        refresh = '<head><meta http-equiv="refresh" content="0; url=%s"></head>'
+        write("freenet-copy/alias/index.html", refresh % (base + "/about/"))
+        write("freenet-copy/lost-alias/index.html", refresh % "/about/?lost")
+        write(
+            "freenet-copy/sitemap.xml",
+            "<urlset><url><loc>BASE/about/</loc></url>"
+            "<url><loc>BASE/ghostkey/</loc></url><url><loc>/faq/</loc></url>"
+            "<url><loc>https://freenet.org/</loc></url></urlset>".replace("BASE", base),
+        )
+        copy_found = sorted((ref, reason) for _src, ref, reason in check(root, base)[1])
+        copy_expected = sorted(
+            [
+                (base + "/about/#gone", "no #gone on the target page"),
+                (base + "/slides/missing.svg?v=3", "target does not exist"),
+                ("/about/", OUTSIDE_BASE),
+                (base + "-2/about/", OUTSIDE_BASE),
+                ("/about/?lost", OUTSIDE_BASE),
+                (base + "/ghostkey/", "not a page of this site"),
+                ("/faq/", "not a page of this site"),
+                ("https://freenet.org/", "not a page of this site"),
+            ]
+        )
+        if copy_found != copy_expected:
+            print("self-test FAILED for the Freenet copy", file=sys.stderr)
+            print("  found:    %s" % copy_found, file=sys.stderr)
+            print("  expected: %s" % copy_expected, file=sys.stderr)
+            return 1
+
+        print(
+            "self-test passed (%d expected failures detected)"
+            % (len(expected) + len(copy_expected))
+        )
         return 0
     finally:
-        shutil.rmtree(root, ignore_errors=True)
+        shutil.rmtree(scratch, ignore_errors=True)
 
 
 def main(argv):
@@ -508,7 +600,7 @@ def main(argv):
     if not os.path.isdir(root):
         print("No such directory: %s (build the site first)" % root, file=sys.stderr)
         return 2
-    return report(root)
+    return report(root, argv[2].rstrip("/") if len(argv) > 2 else "")
 
 
 if __name__ == "__main__":
