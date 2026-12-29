@@ -13,7 +13,10 @@ on:
 
 concurrency:
   group: publish-freenet
-  cancel-in-progress: true
+  # Let a running publish finish instead of killing it halfway through sending
+  # the site. A newer push replaces any run still waiting, so the newest
+  # content is what lands.
+  cancel-in-progress: false
 
 jobs:
   publish:
@@ -36,14 +39,27 @@ jobs:
 
       # Refresh build-time content for the same reason the link check below
       # exists: this publishes the same *content* as deploy.yml, and without
-      # this the contract would render the committed snapshot of the video
-      # list while GitHub Pages renders the live one. Same split as there —
-      # the offline parser test blocks, the network fetch does not.
+      # this the contract would carry the committed snapshots of the whitepaper
+      # and the video list while GitHub Pages has the live ones. Same split as
+      # there — the offline parser test blocks, the network fetches do not.
       #
       # Note this makes the mirror fresh as of each publish, not daily:
       # deploy.yml's schedule deliberately does not extend here, because a
       # daily contract publish is a change of publishing cadence to shared
       # infrastructure rather than a build detail.
+      - name: Refresh whitepaper PDF
+        run: |
+          set -u
+          url="https://github.com/freenet/paper-1/releases/latest/download/freenet-whitepaper.pdf"
+          tmp="$(mktemp)"
+          if curl -L --fail --silent --show-error -o "$tmp" "$url"; then
+            mv "$tmp" hugo-site/static/pdf/freenet-whitepaper.pdf
+            echo "Refreshed whitepaper PDF from paper-1 latest release."
+          else
+            rm -f "$tmp"
+            echo "::warning::Could not fetch whitepaper PDF; using committed snapshot."
+          fi
+
       - name: Test YouTube feed parser
         run: python3 scripts/fetch-youtube-videos.py --self-test
 
@@ -79,8 +95,8 @@ jobs:
       # Checks an ordinary build rather than `cargo make build-freenet`'s
       # output, which rewrites every path for the contract baseURL and
       # deletes the directories that need a server (/wasm, /ghostkey,
-      # /slides) — dangling links there are expected, so it cannot be
-      # compared against. That makes this a proxy for what ships, and the
+      # /slides) — dangling links to /slides are expected there, so it cannot
+      # be compared against. That makes this a proxy for what ships, and the
       # proxy differs in one known way: /wasm is absent here (it is
       # gitignored and only deploy.yml builds it), which is what the
       # contract gets anyway since build-freenet deletes it.
@@ -92,6 +108,23 @@ jobs:
         run: |
           (cd hugo-site && hugo --minify)
           cargo make check-links
+
+      # The other content checks deploy.yml runs before it publishes, on the
+      # build made by the step above.
+      - name: Check that uninstall docs do not delete data by accident
+        run: sh scripts/test-uninstall-docs.sh
+
+      - name: Check that the /try/ invitation opens River on web.freenet.org
+        run: node hugo-site/tests/try-invite-host.test.mjs
+
+      - name: Check that the front-page release entry links to its announcement post
+        run: node hugo-site/tests/latest-news-release-link.test.mjs
+
+      - name: Check mirrored installer syntax and legacy anchors
+        run: |
+          sh -n hugo-site/static/install.sh
+          sh -n hugo-site/static/uninstall.sh
+          grep -Eq 'id="?turn-off-telemetry"?' hugo-site/public/configuration/index.html
 
       - name: Install fdev
         run: cargo install fdev
