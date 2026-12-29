@@ -201,8 +201,10 @@ async function fetchQuotedNotaryCertificate(paymentIntentId) {
 // The server signs one blinded key per payment, but will sign that same key
 // again. So the key pair is stored before it is sent, and reused if the page is
 // reloaded: otherwise a response lost on the way here would leave the donor
-// with a spent donation and no Ghost Key. sessionStorage, because the private
-// key should not outlive this tab.
+// with a spent donation and no Ghost Key. The signature is added once it has
+// produced a Ghost Key, so that a reload then needs no server. sessionStorage,
+// because the private key should not stay on disk once the tab is gone (though a
+// browser can bring it back when it reopens a closed tab).
 function pendingKeyName(paymentIntentId) {
   return `ghostkey_pending_${paymentIntentId}`;
 }
@@ -274,10 +276,64 @@ async function createPendingKey(paymentIntentId) {
   };
 }
 
+// Returns the server's signature of the blinded key. `reloadAdvice` is added to
+// errors that a reload can recover from.
+async function requestSignature(paymentIntentId, pendingKey, reloadAdvice) {
+  // Now send the blinded public key to the server for signing
+  console.log("Sending blinded public key for signing");
+  let signResponse;
+  try {
+    const apiUrl = window.ghostkeyApiUrl;
+    if (!apiUrl) {
+      throw new Error('API URL is not set');
+    }
+    signResponse = await fetch(`${apiUrl}/sign-certificate`, {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        payment_intent_id: paymentIntentId,
+        blinded_ghost_key_base64: pendingKey.blindedPublicKey,
+        // Lets the server refuse a mismatch before spending the donation.
+        notary_certificate_base64: pendingKey.notaryCertificateBase64
+      }),
+      credentials: 'same-origin'
+    });
+  } catch (error) {
+    console.error("Network error when sending blinded public key for signing:", error);
+    throw new Error(`Network error: ${error.message}.${reloadAdvice}`);
+  }
+
+  if (!signResponse.ok) {
+    // A connection lost here must not hide the advice below.
+    const errorText = await signResponse.text().catch(() => '');
+    console.error("Server error when sending blinded public key for signing:", errorText);
+    if (signResponse.status === 409 && errorText.includes('different notary certificate')) {
+      // The donation is unspent, and only a new key can be signed. The other
+      // 409 means that it is spent, perhaps on this key, so keep the key then.
+      discardPendingKey(paymentIntentId);
+    }
+    const advice = signResponse.status >= 500 ? reloadAdvice : '';
+    throw new Error(`Failed to sign certificate: ${signResponse.status} - ${errorText}${advice}`);
+  }
+
+  let signData;
+  try {
+    signData = await signResponse.json();
+  } catch (error) {
+    throw new Error(`Network error: ${error.message}.${reloadAdvice}`);
+  }
+  console.log("Received signed blinded public key");
+
+  if (!signData.blind_signature_base64) {
+    throw new Error('Invalid signing data received from server');
+  }
+  return signData.blind_signature_base64;
+}
+
 async function generateAndSignCertificate(paymentIntentId) {
   console.log("Starting generateAndSignCertificate");
-  // Added to errors that a reload can recover from.
-  let reloadAdvice = '';
   try {
     let pendingKey = loadPendingKey(paymentIntentId);
     let stored = pendingKey !== null;
@@ -285,69 +341,21 @@ async function generateAndSignCertificate(paymentIntentId) {
       pendingKey = await createPendingKey(paymentIntentId);
       stored = storePendingKey(paymentIntentId, pendingKey);
     }
-    if (stored) {
-      reloadAdvice = ' Your key is still in this tab. Do not close it; reload this page to try again.';
-    }
-    const { notaryCertificateBase64, publicKey, privateKey, blindingSecret, blindedPublicKey } = pendingKey;
+    const reloadAdvice = stored
+      ? ' Your key is still in this tab. Do not close it; reload this page to try again.'
+      : '';
 
-    // Now send the blinded public key to the server for signing
-    console.log("Sending blinded public key for signing");
-    let signResponse;
-    try {
-      const apiUrl = window.ghostkeyApiUrl;
-      if (!apiUrl) {
-        throw new Error('API URL is not set');
-      }
-      signResponse = await fetch(`${apiUrl}/sign-certificate`, {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          payment_intent_id: paymentIntentId,
-          blinded_ghost_key_base64: blindedPublicKey,
-          // Lets the server refuse a mismatch before spending the donation.
-          notary_certificate_base64: notaryCertificateBase64
-        }),
-        credentials: 'same-origin'
-      });
-    } catch (error) {
-      console.error("Network error when sending blinded public key for signing:", error);
-      throw new Error(`Network error: ${error.message}.${reloadAdvice}`);
-    }
-
-    if (!signResponse.ok) {
-      const errorText = await signResponse.text();
-      console.error("Server error when sending blinded public key for signing:", errorText);
-      if (signResponse.status === 412) {
-        // The key was blinded against the wrong notary certificate, and the
-        // donation is unspent. Only a new key can be signed.
-        discardPendingKey(paymentIntentId);
-      }
-      const advice = signResponse.status >= 500 ? reloadAdvice : '';
-      throw new Error(`Failed to sign certificate: ${signResponse.status} - ${errorText}${advice}`);
-    }
-
-    let signData;
-    try {
-      signData = await signResponse.json();
-    } catch (error) {
-      throw new Error(`Network error: ${error.message}.${reloadAdvice}`);
-    }
-    console.log("Received signed blinded public key");
-
-    if (!signData.blind_signature_base64) {
-      throw new Error('Invalid signing data received from server');
-    }
+    const blindSignature =
+      pendingKey.blindSignature || (await requestSignature(paymentIntentId, pendingKey, reloadAdvice));
 
     // Generate the Ghostkey certificate using WebAssembly
     console.log("Generating Ghost Key certificate");
     const ghostkeyCertResult = wasmModule.wasm_generate_ghost_key_certificate(
-      notaryCertificateBase64,
-      signData.blind_signature_base64,
-      blindingSecret,
-      publicKey,
-      privateKey
+      pendingKey.notaryCertificateBase64,
+      blindSignature,
+      pendingKey.blindingSecret,
+      pendingKey.publicKey,
+      pendingKey.privateKey
     );
 
     if (ghostkeyCertResult instanceof Error) {
@@ -355,6 +363,7 @@ async function generateAndSignCertificate(paymentIntentId) {
     }
 
     console.log("Ghost Key certificate and signing key generated");
+    storePendingKey(paymentIntentId, { ...pendingKey, blindSignature });
     displayCertificate(ghostkeyCertResult.armored_ghost_key_cert, ghostkeyCertResult.armored_ghost_key_signing_key);
   } catch (error) {
     console.error("Error in generateAndSignCertificate:", error);

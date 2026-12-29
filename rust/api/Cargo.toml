@@ -46,4 +46,5 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 rustls = { version = "0.23", features = ["aws-lc-rs"] }
 
 [dev-dependencies]
+tokio = { version = "1.0", features = ["test-util"] }
 tempfile = "3"

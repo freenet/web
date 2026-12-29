@@ -19,8 +19,8 @@
 //! PaymentIntent contends on the same map. If it is ever run as more than one
 //! instance behind a load balancer, this guard no longer spans them and the
 //! claim has to move to shared storage. The Stripe flag remains the durable
-//! record either way, so it still blocks a retry that arrives after the first
-//! one finished, and still survives a restart.
+//! record either way, so it still blocks a retry with a different key that
+//! arrives after the first one finished, and still survives a restart.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};

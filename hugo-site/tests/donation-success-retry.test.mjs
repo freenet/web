@@ -40,8 +40,9 @@ class Server {
   requests = [];
   quoted = "notary-A";
   quoteFails = false;
-  // What happens to the next signing response: "response" and "body" lose it
-  // after signing, "refuse" answers 409 without looking.
+  // What happens to the next signing request: "response", "body", "error" and
+  // "error body" sign but lose the answer, "wrong notary" signs uselessly, and
+  // "refuse" answers 409 without looking.
   next = null;
 
   async fetch(url, options) {
@@ -66,17 +67,18 @@ class Server {
       return reply(409, { error: "already signed" });
     }
     if (request.notary_certificate_base64 !== this.quoted) {
-      return reply(412, { error: "different notary certificate" });
+      return reply(409, { error: "a different notary certificate than quoted" });
     }
     this.signedFor.set(payment, key);
     if (fault === "response") throw new TypeError("Failed to fetch");
-    const response = reply(200, { blind_signature_base64: `signed ${key}` });
-    if (fault === "body") {
-      response.json = async () => {
-        throw new TypeError("network error");
-      };
-    }
-    return response;
+    const lostBody = async () => {
+      throw new TypeError("network error");
+    };
+    if (fault === "error") return reply(500, { error: "unexpected" });
+    if (fault === "error body") return { ...reply(502), text: lostBody };
+    const by = fault === "wrong notary" ? "badly signed" : "signed";
+    const response = reply(200, { blind_signature_base64: `${by} ${key}` });
+    return fault === "body" ? { ...response, json: lostBody } : response;
   }
 }
 
@@ -128,7 +130,7 @@ async function loadPage(server, { sessionStorage, localStorage = storage(), paym
 
 const tests = {
   async "a reload after a lost response gets the key that was signed"() {
-    for (const lost of ["response", "body"]) {
+    for (const lost of ["response", "body", "error", "error body"]) {
       const server = new Server();
       const sessionStorage = storage();
       server.next = lost;
@@ -143,12 +145,24 @@ const tests = {
     }
   },
 
-  async "a reload after success shows the same key"() {
+  async "a reload after success shows the same key without the server"() {
     const server = new Server();
     const sessionStorage = storage();
     const first = await loadPage(server, { sessionStorage });
     assert.match(first.key, /^cert-/);
     assert.deepEqual(await loadPage(server, { sessionStorage }), first);
+    assert.equal(server.requests.length, 1);
+  },
+
+  async "a signature that does not fit is not kept"() {
+    const server = new Server();
+    const sessionStorage = storage();
+    server.next = "wrong notary";
+    const first = await loadPage(server, { sessionStorage });
+    assert.equal(first.key, "");
+    assert.notEqual(first.error, "");
+    const second = await loadPage(server, { sessionStorage });
+    assert.match(second.key, /^cert-/);
   },
 
   async "each payment gets its own key"() {
@@ -167,7 +181,8 @@ const tests = {
     localStorage.setItem("notary_certificate_base64", "notary-B");
     server.quoteFails = true;
     const first = await loadPage(server, { sessionStorage, localStorage });
-    assert.match(first.error, /412/);
+    assert.match(first.error, /409/);
+    assert.doesNotMatch(first.error, /still in this tab/);
 
     server.quoteFails = false;
     const second = await loadPage(server, { sessionStorage, localStorage });
@@ -180,7 +195,9 @@ const tests = {
     server.next = "refuse";
     const first = await loadPage(server, { sessionStorage });
     assert.match(first.error, /409/);
-    await loadPage(server, { sessionStorage });
+    assert.doesNotMatch(first.error, /still in this tab/);
+    const second = await loadPage(server, { sessionStorage });
+    assert.match(second.key, /^cert-/);
     assert.deepEqual(server.requests[1], server.requests[0]);
   },
 

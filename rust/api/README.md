@@ -158,7 +158,7 @@ set of tiers.
   (`GET /notary-certificate/{payment_intent_id}`) rather than trusting localStorage, which
   every tab shares.
 - **Signing** (`/sign-certificate`) uses exactly the pair the PaymentIntent was quoted
-  from, never whatever is current by then, and refuses (412, before marking the payment
+  from, never whatever is current by then, and refuses (409, before marking the payment
   spent) if the client says it blinded against a different certificate. A PaymentIntent
   with no `notary_period` (quoted from the flat files, including everything before the
   schedule existed) signs with the flat files.

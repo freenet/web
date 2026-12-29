@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::str::FromStr;
+use std::time::Duration;
 
 use ghostkey_lib::blind_rsa::BlindMessage as BlindedMessage;
 use serde::{Deserialize, Serialize};
@@ -14,6 +15,11 @@ use crate::delegates::{
     notary_dir, quoted_notary_in, sign_with_notary_key, Notary, NOTARY_PERIOD_METADATA_KEY,
 };
 pub use crate::errors::CertificateError;
+
+/// How long to wait for Stripe to mark a payment. The Stripe client has no
+/// timeout of its own, and while we wait the donor cannot retry. Generous,
+/// because Stripe should have finished or given up before we release the claim.
+const MARK_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug, Deserialize)]
 pub struct SignCertificateRequest {
@@ -195,7 +201,8 @@ async fn sign_certificate_with(
     // Mark the payment intent as used for certificate signing. In its own task,
     // which owns the claim: axum drops this future if the client disconnects,
     // and releasing the claim while Stripe may still be applying the mark would
-    // let another request see the donation unspent and sign a second key.
+    // let another request see the donation unspent and sign a second key. That
+    // can still happen if the update fails here and yet Stripe applies it later.
     let mut metadata = HashMap::new();
     metadata.insert("certificate_signed".to_string(), key_hash);
     tokio::spawn(async move {
@@ -203,8 +210,15 @@ async fn sign_certificate_with(
             metadata: Some(metadata),
             ..Default::default()
         };
-        let marked = PaymentIntent::update(&client, &pi.id, params).await;
+        let update = PaymentIntent::update(&client, &pi.id, params);
+        let marked = tokio::time::timeout(MARK_TIMEOUT, update)
+            .await
+            .unwrap_or(Err(stripe::StripeError::Timeout));
         drop(claim);
+        if let Err(e) = &marked {
+            // Logged here because the client may be gone.
+            log::error!("Marking PaymentIntent {} as signed failed: {e:?}", pi.id);
+        }
         marked
     })
     .await
@@ -279,7 +293,6 @@ fn sign_payment(
 mod tests {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
     use std::sync::{Arc, Mutex};
-    use std::time::Duration;
 
     use axum::extract::{Form, State};
     use axum::http::StatusCode;
@@ -362,7 +375,7 @@ mod tests {
 
         assert!(source.contains(&squeeze("let claim = crate::payment_claim::claim(")));
         assert!(source.contains(&squeeze(
-            "let marked = PaymentIntent::update(&client, &pi.id, params).await; drop(claim);"
+            ".unwrap_or(Err(stripe::StripeError::Timeout)); drop(claim);"
         )));
     }
 
@@ -552,8 +565,9 @@ mod tests {
         // Detached: Stripe finishes an update whose caller has gone away.
         tokio::spawn(async move {
             stripe.updates.fetch_add(1, SeqCst);
+            let hold = stripe.hold_updates.load(SeqCst);
             stripe.update_arrived.notify_one();
-            if stripe.hold_updates.load(SeqCst) {
+            if hold {
                 stripe.release_update.notified().await;
             }
             for (key, value) in form {
@@ -800,6 +814,31 @@ mod tests {
             other,
             Err(CertificateError::CertificateAlreadySigned)
         ));
+        donation.sign(&key).await.unwrap();
+    }
+    /// Stripe never answers. The donor must not wait for that for ever, and
+    /// can still get the key afterwards.
+    #[tokio::test]
+    async fn a_mark_that_is_never_answered_times_out() {
+        let donation = Donation::paid("pi_noAnswer").await;
+        let key = donation.blinded_key();
+
+        donation.stripe.hold_updates.store(true, SeqCst);
+        let request = tokio::spawn(donation.sign(&key));
+        donation.stripe.update_arrived.notified().await;
+        tokio::time::pause();
+        tokio::time::advance(MARK_TIMEOUT).await;
+        tokio::time::resume();
+        let result = tokio::time::timeout(Duration::from_secs(30), request)
+            .await
+            .expect("still waiting for Stripe")
+            .unwrap();
+        assert!(matches!(
+            result,
+            Err(CertificateError::StripeError(stripe::StripeError::Timeout))
+        ));
+
+        donation.stripe.hold_updates.store(false, SeqCst);
         donation.sign(&key).await.unwrap();
     }
 }
