@@ -2,6 +2,9 @@
 
 set -e
 
+# The ghostkey crate is its own workspace, so `cargo run` must start there.
+cd "$(dirname "$0")/rust/cli"
+
 # Initialize counters
 TOTAL_TESTS=0
 PASSED_TESTS=0

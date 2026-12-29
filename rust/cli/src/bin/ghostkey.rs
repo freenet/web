@@ -1,4 +1,4 @@
-use clap::{Arg, ArgAction, Command};
+use clap::{value_parser, Arg, ArgAction, ArgGroup, Command};
 use colored::Colorize;
 use ed25519_dalek::*;
 use ghostkey::commands::{
@@ -13,7 +13,7 @@ use ghostkey_lib::ghost_key_certificate::GhostkeyCertificateV1;
 use ghostkey_lib::notary_certificate::NotaryCertificateV1;
 use log::info;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process;
 
 const CMD_GENERATE_MASTER_KEY: &str = "generate-master-key";
@@ -233,9 +233,20 @@ fn run() -> i32 {
                 .arg(
                     Arg::new("message")
                         .long("message")
-                        .help("The message to sign (either a file path or a string)")
-                        .required(true)
+                        .help("The text to sign. If a file with this name exists, its contents are signed instead")
                         .value_name("MESSAGE"),
+                )
+                .arg(
+                    Arg::new("message_file")
+                        .long("message-file")
+                        .help("The file whose contents to sign; an error if it cannot be read")
+                        .value_parser(value_parser!(PathBuf))
+                        .value_name("FILE"),
+                )
+                .group(
+                    ArgGroup::new("message_source")
+                        .args(["message", "message_file"])
+                        .required(true),
                 )
                 .arg(
                     Arg::new("output")
@@ -437,17 +448,40 @@ fn run() -> i32 {
                     return 1;
                 }
             };
-            let message = sub_matches.get_one::<String>("message").unwrap();
-            let message_content = if Path::new(message).is_file() {
-                match fs::read(message) {
-                    Ok(content) => content,
+            let message = sub_matches.get_one::<String>("message");
+            let message_file = sub_matches
+                .get_one::<PathBuf>("message_file")
+                .map(PathBuf::as_path)
+                .or_else(|| message.map(Path::new).filter(|path| path.is_file()));
+            // Always say which was signed: a mistyped path given to --message is signed as text.
+            let message_content = if let Some(path) = message_file {
+                match fs::read(path) {
+                    Ok(content) => {
+                        println!(
+                            "Signing the contents of {} ({} bytes)",
+                            path.display(),
+                            content.len()
+                        );
+                        content
+                    }
                     Err(e) => {
-                        eprintln!("{} to read message file: {}", "Failed".red(), e);
+                        eprintln!(
+                            "{} to read message file {}: {}",
+                            "Failed".red(),
+                            path.display(),
+                            e
+                        );
                         return 1;
                     }
                 }
             } else {
-                message.as_bytes().to_vec()
+                let text = message.expect("clap requires --message or --message-file");
+                println!(
+                    "Signing the --message text itself ({} bytes), not a file. \
+                     To sign a file's contents, use --message-file.",
+                    text.len()
+                );
+                text.as_bytes().to_vec()
             };
             let output_file = Path::new(sub_matches.get_one::<String>("output").unwrap());
             sign_message_cmd(
