@@ -21,8 +21,22 @@ function markGhostKeySaved() {
   ghostKeySaved = true;
   const unsaved = document.getElementById('unsavedWarning');
   const saved = document.getElementById('savedConfirmation');
+  const importNotice = document.getElementById('importNotice');
   if (unsaved) unsaved.style.display = 'none';
+  if (importNotice) importNotice.style.display = 'none';
   if (saved) saved.style.display = 'block';
+}
+
+// The import tab opened. That is not proof of a saved key: the vault is
+// cross-origin and cannot report back, and with no Freenet peer running the tab
+// only shows a connection error. So say what to check, and keep the
+// beforeunload guard on until the key is copied or downloaded.
+function showImportNotice() {
+  if (ghostKeySaved) return;
+  const unsaved = document.getElementById('unsavedWarning');
+  const importNotice = document.getElementById('importNotice');
+  if (unsaved) unsaved.style.display = 'none';
+  if (importNotice) importNotice.style.display = 'block';
 }
 
 // Browsers only honour this after the user has interacted with the page, and
@@ -246,7 +260,7 @@ async function generateAndSignCertificate(paymentIntentId) {
       }
 
     if (!notaryCertificateBase64) {
-      throw new Error('could not load the notary certificate for this payment. Your donation has not been used; please reload the page to try again.');
+      throw new Error('could not load the notary certificate for this payment. Please reload the page to try again.');
     }
 
     // Generate key pair and blind the public key using WebAssembly
@@ -378,6 +392,7 @@ function displayCertificate(armoredCertificate, armoredSigningKey) {
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
+        clearError();
         markGhostKeySaved();
       });
     }
@@ -417,11 +432,7 @@ function displayCertificate(armoredCertificate, armoredSigningKey) {
           return;
         }
         clearError();
-        // The vault is cross-origin and cannot report back, so this is
-        // optimistic: the key has left this page for somewhere that persists
-        // it. The banner still tells them to keep a file, because an import
-        // the user did not verify is not a backup.
-        markGhostKeySaved();
+        showImportNotice();
       });
     }
 
@@ -453,6 +464,8 @@ function showError(message) {
   if (errorElement) {
     errorElement.textContent = message;
     errorElement.style.display = 'block';
+    // It sits below the key, which can fill a small screen.
+    errorElement.scrollIntoView({ block: 'nearest' });
   } else {
     console.error("Error element not found. Error message:", message);
   }

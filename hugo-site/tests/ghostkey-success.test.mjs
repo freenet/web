@@ -31,7 +31,7 @@ async function loadPage({
 } = {}) {
   const requests = [];
   const elements = {};
-  const hiddenAtStart = ["certificateSection", "savedConfirmation", "errorMessage"];
+  const hiddenAtStart = ["certificateSection", "savedConfirmation", "importNotice", "errorMessage"];
   const element = (id) =>
     (elements[id] ??= {
       style: { display: hiddenAtStart.includes(id) ? "none" : "" },
@@ -40,6 +40,7 @@ async function loadPage({
       value: "",
       listeners: {},
       select() {},
+      scrollIntoView() {},
       click() {},
       addEventListener(event, fn) {
         this.listeners[event] = fn;
@@ -168,7 +169,7 @@ test("a successful copy, by either method, marks the key saved", async () => {
   assert(legacy.saved() && !legacy.guarded());
 });
 
-test("a blocked import window keeps the guard; an opened one clears the message", async () => {
+test("importing never counts as saved, because the vault cannot confirm it", async () => {
   let blocked = true;
   const page = await loadPage({ open: () => (blocked ? null : {}) });
   await page.click("importToFreenet");
@@ -177,14 +178,26 @@ test("a blocked import window keeps the guard; an opened one clears the message"
   assert.match(page.error(), /blocked/);
   blocked = false;
   await page.click("importToFreenet");
-  assert(page.saved() && !page.guarded());
   assert.equal(page.error(), "");
-});
+  assert(!page.saved() && page.guarded());
+  assert.equal(page.element("importNotice").style.display, "block");
+  assert.equal(page.element("unsavedWarning").style.display, "none");
 
-test("downloading marks the key saved", async () => {
-  const page = await loadPage();
   await page.click("downloadCertificate");
   assert(page.saved() && !page.guarded());
+  assert.equal(page.element("importNotice").style.display, "none");
+  await page.click("importToFreenet");
+  assert(page.saved());
+  assert.equal(page.element("importNotice").style.display, "none");
+});
+
+test("downloading after a failed copy marks the key saved and clears the error", async () => {
+  const page = await loadPage();
+  await page.click("copyCombinedKey");
+  assert.notEqual(page.error(), "");
+  await page.click("downloadCertificate");
+  assert(page.saved() && !page.guarded());
+  assert.equal(page.error(), "");
 });
 
 test("an error string thrown by the wasm module is shown, without the loading text", async () => {
@@ -207,7 +220,7 @@ test("a failed payment is reported without asking for a signature", async () => 
 
 test("a missing notary certificate is explained before the donation is spent", async () => {
   const page = await loadPage({ notary: null });
-  assert.match(page.error(), /has not been used/);
+  assert.match(page.error(), /reload the page/);
   assert(!page.requests.some((url) => url.endsWith("/sign-certificate")));
 });
 

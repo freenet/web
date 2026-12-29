@@ -36,8 +36,7 @@
     </div>
     <div id="payment-message" role="alert" style="color: var(--fn-danger); margin-bottom: 10px;"></div>
     <button id="submit" disabled class="button is-primary" style="width: 100%; padding: 10px; background-color: var(--color-primary); color: var(--fn-on-accent); border: none; border-radius: 5px;">
-      <div class="spinner hidden" id="spinner"></div>
-      <span id="button-text">Donate</span>
+      Donate
     </button>
   </form>
   <!-- Outside the form, which is hidden when this is shown. -->
@@ -54,6 +53,10 @@
   }
   .donation-amount-label input[type="radio"] {
     margin-right: 5px;
+  }
+  #submit:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
   #stripe-donation-form {
     background-color: #f9f9f9;
@@ -87,9 +90,14 @@
   let syncedAmount = null;
   let amountSync = null; // the amount change in progress, if any
   let submitting = false;
-  let messageTimer;
 
   document.addEventListener('DOMContentLoaded', initializeStripe);
+
+  // Coming back from the bank or the success page can restore this page as it
+  // was left, mid-payment. Start afresh instead.
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) window.location.reload();
+  });
 
   async function initializeStripe() {
     try {
@@ -188,8 +196,14 @@
 
       // Write to both keys so already-cached donation-success.js (which
       // only reads the legacy key) still works during the transition.
-      localStorage.setItem('notary_certificate_base64', notaryCertBase64);
-      localStorage.setItem('delegate_certificate_base64', notaryCertBase64);
+      // Only a fallback: the success page asks the API first, so a browser
+      // that blocks storage can still donate.
+      try {
+        localStorage.setItem('notary_certificate_base64', notaryCertBase64);
+        localStorage.setItem('delegate_certificate_base64', notaryCertBase64);
+      } catch (error) {
+        console.warn('Could not store the notary certificate:', error);
+      }
       paymentIntentId = data.payment_intent_id;
       return data.client_secret;
     } finally {
@@ -225,6 +239,7 @@
   }
 
   async function onAmountChange() {
+    showMessage('');
     try {
       await syncAmount();
     } catch (error) {
@@ -240,6 +255,7 @@
     event.preventDefault();
     if (!elements || submitting) return;
     submitting = true;
+    showMessage('');
     updateControls();
 
     // Carry `return_to` across the Stripe round trip, so the success page can
@@ -294,24 +310,15 @@
     }
   }
 
+  // Shown until the donor next presses Donate or changes the amount.
   function showMessage(messageText) {
-    const messageContainer = document.querySelector("#payment-message");
-    messageContainer.textContent = messageText;
-    messageContainer.style.display = "block";
-    clearTimeout(messageTimer);
-    messageTimer = setTimeout(function () {
-      messageContainer.style.display = "none";
-      messageContainer.textContent = "";
-    }, 4000);
+    document.querySelector("#payment-message").textContent = messageText;
   }
 
   // Donate is off until the form has loaded and while an amount change or a
   // payment is in progress. The amount is fixed once a payment has started.
   function updateControls() {
-    const busy = !elements || submitting || amountSync !== null;
-    document.querySelector("#submit").disabled = busy;
-    document.querySelector("#spinner").classList.toggle("hidden", !busy);
-    document.querySelector("#button-text").classList.toggle("hidden", busy);
+    document.querySelector("#submit").disabled = !elements || submitting || amountSync !== null;
     amountRadios().forEach(radio => { radio.disabled = submitting; });
   }
 </script>

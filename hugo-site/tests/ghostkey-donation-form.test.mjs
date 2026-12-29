@@ -24,8 +24,8 @@ assert(!script.includes("{{"), "the script needs more of Hugo than this test ren
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 // `api(path, body)` answers one request; `stripe` overrides Stripe's methods.
-async function loadForm({ api = okApi, stripe = {}, storage = {} } = {}) {
-  const calls = { api: [], fetchUpdates: 0, confirm: [], elementsOptions: null, logged: [] };
+async function loadForm({ api = okApi, stripe = {}, storage = {}, storageBlocked } = {}) {
+  const calls = { api: [], fetchUpdates: 0, confirm: [], elementsOptions: null, logged: [], reloads: 0 };
   const elements = {};
   const element = (id) =>
     (elements[id] ??= {
@@ -33,7 +33,6 @@ async function loadForm({ api = okApi, stripe = {}, storage = {} } = {}) {
       textContent: "",
       disabled: false,
       listeners: {},
-      classList: { add() {}, remove() {}, toggle() {} },
       addEventListener(event, fn) {
         this.listeners[event] = fn;
       },
@@ -48,12 +47,14 @@ async function loadForm({ api = okApi, stripe = {}, storage = {} } = {}) {
     },
   }));
   const intent = { amount: null };
+  const windowListeners = {};
   let ready;
   const context = {
     window: {
+      addEventListener: (event, fn) => (windowListeners[event] = fn),
       ghostkeyApiUrl: "https://api.example",
       stripePublishableKey: "pk",
-      location: { search: "", origin: "https://freenet.org" },
+      location: { search: "", origin: "https://freenet.org", reload: () => calls.reloads++ },
     },
     document: {
       getElementById: element,
@@ -64,14 +65,18 @@ async function loadForm({ api = okApi, stripe = {}, storage = {} } = {}) {
     },
     localStorage: {
       getItem: (key) => storage[key] ?? null,
-      setItem: (key, value) => (storage[key] = String(value)),
+      setItem(key, value) {
+        if (storageBlocked) throw new Error("SecurityError");
+        storage[key] = String(value);
+      },
     },
     console: { log: (...args) => calls.logged.push(JSON.stringify(args)), error() {}, warn() {} },
     fetch: async (url, { body }) => {
       const path = url.split("/").at(-1);
       const request = JSON.parse(body);
-      calls.api.push({ path, amount: request.amount });
+      calls.api.push({ path, amount: request.amount, id: request.payment_intent_id });
       const response = await api(path, request);
+      if (response.status) return { ok: false, status: response.status };
       intent.amount = request.amount;
       return { ok: true, status: 200, json: async () => response };
     },
@@ -107,6 +112,7 @@ async function loadForm({ api = okApi, stripe = {}, storage = {} } = {}) {
     radios,
     storage,
     initialised,
+    pageshow: (persisted) => windowListeners.pageshow({ persisted }),
     pick(value) {
       for (const radio of radios) radio.checked = radio.value === value;
       for (const fn of radios.find((r) => r.checked).listeners) fn();
@@ -158,8 +164,8 @@ test("changing the tier updates the payment and refreshes Stripe's form", async 
   form.pick("20");
   await settle();
   assert.deepEqual(form.calls.api, [
-    { path: "create-donation", amount: 500 },
-    { path: "update-donation", amount: 2000 },
+    { path: "create-donation", amount: 500, id: undefined },
+    { path: "update-donation", amount: 2000, id: "pi_1" },
   ]);
   assert.equal(form.calls.fetchUpdates, 1);
   assert.notEqual(form.element("payment-form").style.display, "none");
@@ -278,7 +284,46 @@ test("Donate works again after confirmPayment rejects", async () => {
   assert.match(form.element("payment-message").textContent, /unexpected error/);
 });
 
-test("the client secret is not logged", async () => {
+test("a declined card's message stays until the next attempt", async () => {
+  const replies = [{ error: { type: "card_error", message: "Declined." } }, {}];
+  const form = await readyForm({ stripe: { confirmPayment: async () => replies.shift() } });
+  await form.submit();
+  assert.equal(form.element("payment-message").textContent, "Declined.");
+  await form.submit();
+  assert.equal(form.element("payment-message").textContent, "");
+});
+
+test("an HTTP error or a missing client secret on the first request shows the error", async () => {
+  for (const response of [{ status: 500 }, { ...reply, client_secret: "" }]) {
+    const form = await readyForm({ api: async () => response });
+    assert.equal(form.element("error-message").textContent, DOWN);
+    assert.equal(form.calls.elementsOptions, null);
+  }
+});
+
+test("Donate starts disabled and does nothing before the form has loaded", async () => {
+  assert.match(shortcode, /<button id="submit" disabled /);
+  const form = await loadForm({ api: () => new Promise(() => {}) });
+  await form.submit();
+  assert.deepEqual(form.calls.confirm, []);
+});
+
+test("a browser that blocks storage can still donate", async () => {
+  const form = await readyForm({ storageBlocked: true });
+  await form.submit();
+  assert.deepEqual(form.calls.confirm, [500]);
+});
+
+test("a page restored by the Back button is reloaded", async () => {
   const form = await readyForm();
+  form.pageshow(false);
+  assert.equal(form.calls.reloads, 0);
+  form.pageshow(true);
+  assert.equal(form.calls.reloads, 1);
+});
+
+test("the client secret is not logged or stored", async () => {
+  const form = await readyForm();
+  assert.equal(form.storage.clientSecret, undefined);
   assert(!form.calls.logged.some((line) => line.includes("secret")));
 });
