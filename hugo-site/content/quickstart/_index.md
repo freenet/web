@@ -54,9 +54,9 @@ for help, or see [Report a Bug or Get Help](/bug/) for where to file a report.
 
 **Invite didn't work?** If River opened but you're not in the room, try restarting Freenet
 (`freenet service restart`, or `sudo ~/.local/bin/freenet service restart` for a runit or OpenRC
-service), then come back to this page and click the invite button again for a fresh invite code. If
-you see the room but can't send messages, click the **"i"** icon next to the room name, click
-**"Leave Room"**, then get a new invite.
+service, with `doas` if you have no `sudo`), then come back to this page and click the invite button
+again for a fresh invite code. If you see the room but can't send messages, click the **"i"** icon
+next to the room name, click **"Leave Room"**, then get a new invite.
 
 **Containers & headless servers:** There is an official container image, and it is the easier
 route on a server: see [run Freenet in Docker](/quickstart/docker/). If you are instead running

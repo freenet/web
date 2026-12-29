@@ -260,9 +260,11 @@
                 <code>curl -fsSL https://freenet.org/install.sh | FREENET_NO_SERVICE=1 sh</code>. A
                 peer without a service exits when it detects a new release and stays stopped until
                 you start it again, so it does not keep itself updated.</li>
-                <li>On a desktop, registers Freenet as the handler for <code>freenet://</code>
-                links (not when the service is skipped). To remove that, run
-                <code>freenet service url-handler unregister</code>.</li>
+                <li>On a desktop with systemd, registers Freenet as the handler for
+                <code>freenet://</code> links (not when the service is skipped). To remove that, run
+                <code>freenet service url-handler unregister</code>. Without systemd, the links are
+                not registered; to do it yourself, run
+                <code>freenet service url-handler register</code> from your normal account.</li>
                 <li>To remove everything, see the <a href="/uninstall/">uninstall guide</a>.</li>
             </ul>
         </details>
