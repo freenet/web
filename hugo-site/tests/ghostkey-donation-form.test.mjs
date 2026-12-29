@@ -21,11 +21,15 @@ const script = [...shortcode.matchAll(/<script>([\s\S]*?)<\/script>/g)]
   .replaceAll('{{ .Get "error-message" }}', DOWN);
 assert(!script.includes("{{"), "the script needs more of Hugo than this test renders");
 
+const UNPAID = { id: "pi_1", status: "requires_payment_method" };
+const PAID = { id: "pi_1", status: "succeeded" };
+const LOST = { error: { type: "api_connection_error", message: "offline" } };
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 // `api(path, body)` answers one request; `stripe` overrides Stripe's methods.
-async function loadForm({ api = okApi, stripe = {}, storage = {}, storageBlocked } = {}) {
-  const calls = { api: [], fetchUpdates: 0, confirm: [], elementsOptions: null, logged: [], reloads: 0 };
+async function loadForm({ api = okApi, stripe = {}, storage = {}, storageBlocked, search = "" } = {}) {
+  const calls = { api: [], fetchUpdates: 0, confirm: [], elementsOptions: null, logged: [], reloads: 0, retrieved: [], visited: [] };
   const elements = {};
   const element = (id) =>
     (elements[id] ??= {
@@ -55,7 +59,12 @@ async function loadForm({ api = okApi, stripe = {}, storage = {}, storageBlocked
       addEventListener: (event, fn) => (windowListeners[event] = fn),
       ghostkeyApiUrl: "https://api.example",
       stripePublishableKey: "pk",
-      location: { search: "", origin: "https://freenet.org", reload: () => calls.reloads++ },
+      location: {
+        search,
+        origin: "https://freenet.org",
+        reload: () => calls.reloads++,
+        assign: (url) => calls.visited.push(String(url)),
+      },
     },
     document: {
       getElementById: element,
@@ -99,7 +108,12 @@ async function loadForm({ api = okApi, stripe = {}, storage = {}, storageBlocked
         calls.confirm.push(intent.amount);
         return (await stripe.confirmPayment?.()) ?? {};
       },
+      retrievePaymentIntent: async (clientSecret) => {
+        calls.retrieved.push(clientSecret);
+        return (await stripe.retrievePaymentIntent?.()) ?? { paymentIntent: UNPAID };
+      },
     }),
+    URL,
     URLSearchParams,
     AbortController,
     setTimeout: (fn) => (timers.set(fn, fn), fn),
@@ -244,6 +258,9 @@ test("after a failed amount change, Donate retries it and never charges the old 
   assert.equal(form.element("submit").disabled, false);
   await form.submit();
   assert.deepEqual(form.calls.confirm, []);
+  // Nothing was sent to Stripe, so the payment is not in doubt.
+  assert.deepEqual(form.calls.retrieved, []);
+  assert.match(form.element("payment-message").textContent, /unexpected error/);
   down = false;
   await form.submit();
   assert.deepEqual(form.calls.confirm, [2000]);
@@ -283,7 +300,7 @@ test("Donate works again after confirmPayment rejects", async () => {
   });
   await form.submit();
   assert.equal(form.element("submit").disabled, false);
-  assert.match(form.element("payment-message").textContent, /unexpected error/);
+  assert.match(form.element("payment-message").textContent, /not be charged twice/);
 });
 
 test("a declined card's message stays until the next attempt or amount change", async () => {
@@ -301,6 +318,81 @@ test("a declined card's message stays until the next attempt or amount change", 
   assert.equal(message(), "Declined.");
   await form.submit();
   assert.equal(message(), "");
+});
+
+test("a donor whose payment went through is sent on to their key when Stripe's reply is lost", async () => {
+  const returnTo = "A".repeat(44);
+  for (const confirmPayment of [async () => LOST, () => Promise.reject(new Error("offline"))]) {
+    const form = await readyForm({
+      search: `?return_to=${returnTo}`,
+      stripe: { confirmPayment, retrievePaymentIntent: async () => ({ paymentIntent: PAID }) },
+    });
+    await form.submit();
+    assert.deepEqual(form.calls.retrieved, ["secret"]);
+    assert.deepEqual(form.calls.visited, [
+      `https://freenet.org/ghostkey/success?return_to=${returnTo}&payment_intent=pi_1`,
+    ]);
+    assert.equal(form.element("payment-message").textContent, "");
+    assert.equal(form.element("submit").disabled, true);
+  }
+});
+
+test("a paid donor still gets their key if they change the tier before the check works", async () => {
+  let offline = true;
+  const form = await readyForm({
+    // Stripe refuses to change the amount of a payment that succeeded.
+    api: async (path) => (path === "update-donation" ? { status: 500 } : reply),
+    stripe: {
+      confirmPayment: async () => LOST,
+      retrievePaymentIntent: async () => (offline ? LOST : { paymentIntent: PAID }),
+    },
+  });
+  const message = () => form.element("payment-message").textContent;
+  await form.submit();
+  assert.match(message(), /Keep this page open/);
+  assert.equal(form.element("submit").disabled, false);
+  form.pick("20");
+  await settle();
+  assert.match(message(), /Keep this page open/);
+  offline = false;
+  await form.submit();
+  assert.deepEqual(form.calls.visited, ["https://freenet.org/ghostkey/success?payment_intent=pi_1"]);
+  assert.deepEqual(form.calls.confirm, [500]);
+});
+
+test("if the lost payment did not go through, Donate sends it again", async () => {
+  const replies = [LOST, {}];
+  const form = await readyForm({ stripe: { confirmPayment: async () => replies.shift() } });
+  await form.submit();
+  assert.match(form.element("payment-message").textContent, /not be charged twice/);
+  await form.submit();
+  assert.deepEqual(form.calls.confirm, [500, 500]);
+  assert.deepEqual(form.calls.visited, []);
+});
+
+test("a check that hangs does not leave Donate disabled", async () => {
+  const form = await readyForm({
+    stripe: { confirmPayment: async () => LOST, retrievePaymentIntent: () => new Promise(() => {}) },
+  });
+  const submitted = form.submit();
+  await settle();
+  assert.equal(form.element("submit").disabled, true);
+  form.runTimers();
+  await submitted;
+  assert.equal(form.element("submit").disabled, false);
+  assert.match(form.element("payment-message").textContent, /not be charged twice/);
+});
+
+test("a declined card or an incomplete form is not checked as a lost payment", async () => {
+  for (const type of ["card_error", "validation_error"]) {
+    const form = await readyForm({
+      stripe: { confirmPayment: async () => ({ error: { type, message: "No." } }) },
+    });
+    await form.submit();
+    await form.submit();
+    assert.deepEqual(form.calls.retrieved, []);
+    assert.equal(form.element("payment-message").textContent, "No.");
+  }
 });
 
 test("an HTTP error or a missing client secret on the first request shows the error", async () => {
