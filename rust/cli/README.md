@@ -73,6 +73,9 @@ Options:
 ghostkey <subcommand> --help
 ```
 
+The `generate-*` commands never replace a key: they refuse to run if a file they would write already
+exists in `--output-dir`. To generate a new one there, move the old files elsewhere first.
+
 ## Examples
 
 1. Verify a ghost key certificate:

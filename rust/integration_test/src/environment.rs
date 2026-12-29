@@ -32,6 +32,12 @@ pub fn setup_notary_keys(temp_dir: &Path) -> Result<()> {
 
 fn generate_master_key(temp_dir: &Path) -> Result<PathBuf> {
     let master_key_file = temp_dir.join("master_signing_key.pem");
+    // The directory is reused, and ghostkey refuses to replace a key.
+    for file in [&master_key_file, &temp_dir.join("master_verifying_key.pem")] {
+        if file.exists() {
+            fs::remove_file(file)?;
+        }
+    }
     let cli_dir = std::env::current_dir()?.join("../cli");
     let output = Command::new("cargo")
         .args(&[

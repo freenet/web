@@ -10,6 +10,7 @@ use ghostkey_lib::util::create_keypair;
 use log::info;
 use rand_core::OsRng;
 use std::fs;
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
 /// Canonical on-disk filenames for the notary certificate and signing key.
@@ -49,6 +50,53 @@ pub fn resolve_notary_file(dir: &Path, canonical: &str, legacy: &str) -> PathBuf
     new_path
 }
 
+/// Fail if any of a generate command's output files already exists: replacing a
+/// signing key would lose it for good.
+///
+/// Checked before anything is written, so a refusal never leaves a new file
+/// next to an old one. A dangling symlink counts as existing: it may point at a
+/// key volume that is not mounted.
+fn refuse_existing(files: &[&Path]) -> Result<(), GhostkeyError> {
+    for file in files {
+        match fs::symlink_metadata(file) {
+            Err(e) if e.kind() == ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("{}: {}", file.display(), e).into()),
+            Ok(_) => {
+                return Err(format!(
+                    "{} already exists, and ghostkey never replaces a key. Choose another \
+                     --output-dir, or move the existing files elsewhere first.",
+                    file.display()
+                )
+                .into())
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Write a key or certificate to a new file, failing if it exists (even if it
+/// appeared after `refuse_existing` looked). On Unix a `private` file is
+/// readable only by its owner from the start.
+#[cfg_attr(not(unix), allow(unused_variables))]
+fn write_new_file<T: Armorable>(
+    value: &T,
+    file: &Path,
+    private: bool,
+) -> Result<(), GhostkeyError> {
+    let armored = value.to_armored_string()?;
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    if private {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options
+        .open(file)
+        .and_then(|mut f| f.write_all(armored.as_bytes()))
+        .map_err(|e| format!("{}: {} (the new key pair is incomplete)", file.display(), e).into())
+}
+
 pub fn generate_master_key_cmd(output_dir: &Path, ignore_permissions: bool) -> i32 {
     let (signing_key, verifying_key) = match create_keypair(&mut OsRng) {
         Ok(keypair) => keypair,
@@ -61,11 +109,15 @@ pub fn generate_master_key_cmd(output_dir: &Path, ignore_permissions: bool) -> i
     let verifying_key: VerifyingKey = verifying_key.into();
     let signing_key_file = output_dir.join("master_signing_key.pem");
     let verifying_key_file = output_dir.join("master_verifying_key.pem");
+    if let Err(e) = refuse_existing(&[&signing_key_file, &verifying_key_file]) {
+        eprintln!("{} to generate master key: {}", "Failed".red(), e);
+        return 1;
+    }
     info!(
         "Writing master signing key to {}",
         signing_key_file.display()
     );
-    if let Err(e) = signing_key.to_file(&signing_key_file) {
+    if let Err(e) = write_new_file(&signing_key, &signing_key_file, true) {
         eprintln!("{} to write master signing key: {}", "Failed".red(), e);
         return 1;
     }
@@ -87,7 +139,7 @@ pub fn generate_master_key_cmd(output_dir: &Path, ignore_permissions: bool) -> i
         "Writing master verifying key to {}",
         verifying_key_file.display()
     );
-    if let Err(e) = verifying_key.to_file(&verifying_key_file) {
+    if let Err(e) = write_new_file(&verifying_key, &verifying_key_file, false) {
         eprintln!("{} to write master verifying key: {}", "Failed".red(), e);
         return 1;
     }
@@ -131,11 +183,15 @@ pub fn generate_notary_cmd(
         };
     let notary_certificate_file = output_dir.join(NOTARY_CERT_FILENAME);
     let notary_signing_key_file = output_dir.join(NOTARY_SIGNING_KEY_FILENAME);
+    if let Err(e) = refuse_existing(&[&notary_signing_key_file, &notary_certificate_file]) {
+        eprintln!("{} to generate notary key: {}", "Failed".red(), e);
+        return 1;
+    }
     info!(
         "Writing notary certificate to {}",
         notary_certificate_file.display()
     );
-    if let Err(e) = notary_certificate.to_file(&notary_certificate_file) {
+    if let Err(e) = write_new_file(&notary_certificate, &notary_certificate_file, false) {
         eprintln!("{} to write notary certificate: {}", "Failed".red(), e);
         return 1;
     }
@@ -149,7 +205,7 @@ pub fn generate_notary_cmd(
         "Writing notary signing key to {}",
         notary_signing_key_file.display()
     );
-    if let Err(e) = notary_signing_key.to_file(&notary_signing_key_file) {
+    if let Err(e) = write_new_file(&notary_signing_key, &notary_signing_key_file, true) {
         eprintln!("{} to write notary signing key: {}", "Failed".red(), e);
         return 1;
     }
@@ -308,11 +364,15 @@ pub fn generate_ghost_key_cmd(
         GhostkeyCertificateV1::new(notary_certificate, notary_signing_key);
     let ghost_key_certificate_file = output_dir.join("ghost_key_certificate.pem");
     let ghost_key_signing_key_file = output_dir.join("ghost_key_signing_key.pem");
+    if let Err(e) = refuse_existing(&[&ghost_key_signing_key_file, &ghost_key_certificate_file]) {
+        eprintln!("{} to generate ghost key: {}", "Failed".red(), e);
+        return 1;
+    }
     info!(
         "Writing ghostkey certificate to {}",
         ghost_key_certificate_file.display()
     );
-    if let Err(e) = ghost_key_certificate.to_file(&ghost_key_certificate_file) {
+    if let Err(e) = write_new_file(&ghost_key_certificate, &ghost_key_certificate_file, false) {
         eprintln!("{} to write ghostkey certificate: {}", "Failed".red(), e);
         return 1;
     }
@@ -326,7 +386,7 @@ pub fn generate_ghost_key_cmd(
         "Writing ghostkey signing key to {}",
         ghost_key_signing_key_file.display()
     );
-    if let Err(e) = ghost_key_signing_key.to_file(&ghost_key_signing_key_file) {
+    if let Err(e) = write_new_file(&ghost_key_signing_key, &ghost_key_signing_key_file, true) {
         eprintln!("{} to write ghostkey signing key: {}", "Failed".red(), e);
         return 1;
     }
@@ -360,6 +420,24 @@ pub fn verify_ghost_key_cmd(
         Err(e) => {
             eprintln!("{} to verify ghost certificate: {}", "Failed".red(), e);
             1
+        }
+    }
+}
+
+#[cfg(test)]
+mod write_tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    /// A key that appears after `refuse_existing` looked is still safe.
+    #[test]
+    fn write_new_file_does_not_replace() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("key.pem");
+        fs::write(&file, b"precious").unwrap();
+        for private in [true, false] {
+            assert!(write_new_file(&SigningKey::generate(&mut OsRng), &file, private).is_err());
+            assert_eq!(fs::read(&file).unwrap(), b"precious");
         }
     }
 }
