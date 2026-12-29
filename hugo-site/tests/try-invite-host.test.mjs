@@ -55,7 +55,7 @@ async function clickInvite(page, search) {
   const startHref = location.href;
   let ready;
   const context = {
-    window: { ghostkeyApiUrl: "https://api.example", location },
+    window: { ghostkeyApiUrl: "https://api.example", location, addEventListener() {} },
     location,
     document: {
       getElementById: element,
