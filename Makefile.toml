@@ -156,20 +156,27 @@ cd hugo-site && hugo --minify --baseURL "/v1/contract/web/${CONTRACT_KEY}/" -d "
 cd ..
 
 # Strip content that requires server-side functionality
-rm -rf "$OUT/slides" "$OUT/wasm" "$OUT/ghostkey" "$OUT/fontawesome"
+rm -rf "$OUT/wasm" "$OUT/ghostkey" "$OUT/fontawesome"
+# The slides of talks load reveal.js and other files from CDNs, which a Freenet
+# peer blocks. That leaves white text on white between the speaker's notes. They
+# would also add 11 MB to what every visitor downloads.
+rm -rf "$OUT/presentations" "$OUT/slides"
 rm -f "$OUT/freenet_in_context.svg"
 rm -f "$OUT/images/Freenet Network.pdf"
-rm -f "$OUT/img/ghost-key-illustration.webp"
 rm -f "$OUT/js/cbor.min.js" "$OUT/js/elliptic.min.js" "$OUT/js/donation-success.js"
 rm -f "$OUT/js/msgpack.min.js" "$OUT/js/nacl.min.js" "$OUT/js/nacl-util.min.js"
 
 # Rewrite hardcoded absolute image paths in HTML content to use the contract baseURL.
 # Templates use Hugo's relURL (handled automatically), but raw HTML in markdown
-# (e.g., <img src="/img/foo.webp">) needs rewriting. Links to the /ghostkey pages
-# removed above are pointed at freenet.org.
+# (e.g., <img src="/img/foo.webp">) needs rewriting. Links to the /ghostkey and
+# /presentations pages removed above are pointed at freenet.org.
 BASE="/v1/contract/web/${CONTRACT_KEY}"
 python3 scripts/rewrite-paths.py --self-test
 python3 scripts/rewrite-paths.py "$OUT" "$BASE"
+
+# Fail if a page still links to or embeds something that was removed above.
+python3 scripts/check-links.py --self-test
+python3 scripts/check-links.py "$OUT" "$BASE"
 
 echo ""
 du -sh "$OUT"

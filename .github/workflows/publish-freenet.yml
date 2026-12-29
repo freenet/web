@@ -92,18 +92,12 @@ jobs:
       # the contract still takes the new content, and the two mirrors
       # silently diverge.
       #
-      # Checks an ordinary build rather than `cargo make build-freenet`'s
-      # output, which rewrites every path for the contract baseURL and
-      # deletes the directories that need a server (/wasm, /ghostkey,
-      # /slides) — dangling links to /slides are expected there, so it cannot
-      # be compared against. That makes this a proxy for what ships, and the
-      # proxy differs in one known way: /wasm is absent here (it is
-      # gitignored and only deploy.yml builds it), which is what the
-      # contract gets anyway since build-freenet deletes it.
+      # This is an ordinary build, which the content checks below need too.
+      # "Build for Freenet" then checks the links of what is really published.
       #
-      # Runs before `cargo install fdev` so a bad link fails in seconds
-      # rather than after a ~9 minute install, and before the signing key is
-      # written to disk.
+      # Everything that can fail on content runs before `cargo install fdev`,
+      # so a bad link fails in seconds rather than after a ~9 minute install,
+      # and before the signing key is written to disk.
       - name: Check internal links
         run: |
           (cd hugo-site && hugo --minify)
@@ -132,6 +126,14 @@ jobs:
           sh -n hugo-site/static/uninstall.sh
           grep -Eq 'id="?turn-off-telemetry"?' hugo-site/public/configuration/index.html
 
+      - name: Check that the copy on Freenet links to freenet.org for invitations
+        run: node hugo-site/tests/freenet-copy-invite.test.mjs
+
+      - name: Build for Freenet
+        run: cargo make build-freenet
+        env:
+          FREENET_CONTRACT_KEY: ${{ secrets.FREENET_CONTRACT_KEY }}
+
       - name: Install fdev
         run: cargo install fdev
         env:
@@ -141,11 +143,6 @@ jobs:
         run: |
           mkdir -p ~/.config/freenet/website-keys
           echo '${{ secrets.FREENET_WEBSITE_KEY }}' > ~/.config/freenet/website-keys/freenet-org.toml
-
-      - name: Build for Freenet
-        run: cargo make build-freenet
-        env:
-          FREENET_CONTRACT_KEY: ${{ secrets.FREENET_CONTRACT_KEY }}
 
       - name: Publish to Freenet
         run: |

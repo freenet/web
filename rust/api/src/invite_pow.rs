@@ -2,7 +2,7 @@
 //!
 //! A challenge is authenticated with a process-local HMAC key, so clients
 //! cannot lower its difficulty or extend its lifetime. Successfully used
-//! challenge ids are retained until expiry to make each proof single-use.
+//! challenge ids are retained until after expiry to make each proof single-use.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -19,6 +19,9 @@ type HmacSha256 = Hmac<Sha256>;
 const CHALLENGE_BYTES: usize = 16;
 const SIGNATURE_BYTES: usize = 32;
 const CHALLENGE_TTL_SECONDS: i64 = 5 * 60;
+/// How long a used challenge id is remembered after the challenge expires. The
+/// margin covers requests handled slightly out of order and small clock steps.
+const USED_RECORD_MARGIN_SECONDS: i64 = 60;
 const DOMAIN: &[u8] = b"freenet-river-invite-pow-v1";
 
 /// Difficulty increases as successful invitation volume approaches the global
@@ -62,7 +65,7 @@ pub enum PowError {
 pub struct PowManager {
     secret: [u8; 32],
     base_difficulty: u8,
-    /// challenge id -> wall-clock expiry. Entries exist only after a valid
+    /// challenge id -> wall-clock time to forget it. Entries exist only after a valid
     /// proof is consumed, so challenge-request floods do not grow this map.
     used: Mutex<HashMap<[u8; CHALLENGE_BYTES], i64>>,
 }
@@ -123,6 +126,15 @@ impl PowManager {
         challenge: &PowChallenge,
         nonce: u64,
     ) -> Result<[u8; CHALLENGE_BYTES], PowError> {
+        self.verify_and_consume_at(challenge, nonce, Utc::now().timestamp())
+    }
+
+    fn verify_and_consume_at(
+        &self,
+        challenge: &PowChallenge,
+        nonce: u64,
+        now: i64,
+    ) -> Result<[u8; CHALLENGE_BYTES], PowError> {
         let id: [u8; CHALLENGE_BYTES] = hex::decode(&challenge.challenge)
             .ok()
             .and_then(|v| v.try_into().ok())
@@ -132,7 +144,6 @@ impl PowManager {
             .and_then(|v| v.try_into().ok())
             .ok_or(PowError::Malformed)?;
 
-        let now = Utc::now().timestamp();
         let age = now.saturating_sub(challenge.issued_at);
         if !(0..=CHALLENGE_TTL_SECONDS).contains(&age) {
             return Err(PowError::Expired);
@@ -151,11 +162,14 @@ impl PowManager {
         }
 
         let mut used = self.used.lock().map_err(|_| PowError::Lock)?;
-        used.retain(|_, expiry| *expiry > now);
+        used.retain(|_, forget_at| *forget_at > now);
         if used.contains_key(&id) {
             return Err(PowError::Reused);
         }
-        used.insert(id, challenge.issued_at + CHALLENGE_TTL_SECONDS);
+        used.insert(
+            id,
+            challenge.issued_at + CHALLENGE_TTL_SECONDS + USED_RECORD_MARGIN_SECONDS,
+        );
         Ok(id)
     }
 
@@ -219,6 +233,21 @@ mod tests {
             .unwrap()
     }
 
+    /// A challenge with a chosen id and issue time, signed by `manager`.
+    fn signed_challenge(
+        manager: &PowManager,
+        id: [u8; CHALLENGE_BYTES],
+        issued_at: i64,
+    ) -> PowChallenge {
+        let difficulty = manager.difficulty(0);
+        PowChallenge {
+            challenge: hex::encode(id),
+            issued_at,
+            difficulty,
+            signature: hex::encode(manager.sign(&id, issued_at, difficulty)),
+        }
+    }
+
     #[test]
     fn difficulty_is_adaptive() {
         let manager = PowManager::with_secret(8, [7; 32]);
@@ -243,6 +272,65 @@ mod tests {
         assert!(manager
             .verify_and_consume(&response.challenge, nonce)
             .is_ok());
+    }
+
+    #[test]
+    fn proof_is_single_use_until_it_expires() {
+        let manager = PowManager::with_secret(8, [7; 32]);
+        let challenge = manager.issue(0).challenge;
+        let nonce = solve(&challenge);
+        let last_valid = challenge.issued_at + CHALLENGE_TTL_SECONDS;
+
+        assert!(manager
+            .verify_and_consume_at(&challenge, nonce, last_valid)
+            .is_ok());
+        assert_eq!(
+            manager.verify_and_consume_at(&challenge, nonce, last_valid),
+            Err(PowError::Reused)
+        );
+        assert_eq!(
+            manager.verify_and_consume_at(&challenge, nonce, last_valid + 1),
+            Err(PowError::Expired)
+        );
+    }
+
+    /// `now` is read before the lock is taken, so a request can be handled
+    /// after one that read a later time.
+    #[test]
+    fn proof_is_single_use_when_requests_are_handled_out_of_order() {
+        let manager = PowManager::with_secret(8, [7; 32]);
+        let first = manager.issue(0).challenge;
+        let first_nonce = solve(&first);
+        let last_valid = first.issued_at + CHALLENGE_TTL_SECONDS;
+        manager
+            .verify_and_consume_at(&first, first_nonce, last_valid)
+            .unwrap();
+
+        let second = signed_challenge(&manager, [2; CHALLENGE_BYTES], last_valid);
+        manager
+            .verify_and_consume_at(&second, solve(&second), last_valid + 1)
+            .unwrap();
+
+        assert_eq!(
+            manager.verify_and_consume_at(&first, first_nonce, last_valid),
+            Err(PowError::Reused)
+        );
+    }
+
+    #[test]
+    fn used_records_are_eventually_dropped() {
+        let manager = PowManager::with_secret(8, [7; 32]);
+        let first = manager.issue(0).challenge;
+        manager
+            .verify_and_consume_at(&first, solve(&first), first.issued_at)
+            .unwrap();
+
+        let later = first.issued_at + 10 * CHALLENGE_TTL_SECONDS;
+        let second = signed_challenge(&manager, [2; CHALLENGE_BYTES], later);
+        manager
+            .verify_and_consume_at(&second, solve(&second), later)
+            .unwrap();
+        assert_eq!(manager.used.lock().unwrap().len(), 1);
     }
 
     #[test]
