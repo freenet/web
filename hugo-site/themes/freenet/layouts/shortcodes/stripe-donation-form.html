@@ -95,6 +95,12 @@
   let syncedAmount = null;
   let amountSync = null; // the amount change in progress, if any
   let submitting = false;
+  let clientSecret;
+  // Stripe did not answer a payment attempt, so the donor may have paid.
+  let paymentInDoubt = false;
+  // True as it stands: every attempt from this page is for one PaymentIntent,
+  // which Stripe charges at most once. A reload would start another.
+  const IN_DOUBT_MESSAGE = 'We could not confirm your payment. Keep this page open and press Donate to try again. You will not be charged twice.';
 
   document.addEventListener('DOMContentLoaded', initializeStripe);
 
@@ -108,7 +114,7 @@
     try {
       stripe = Stripe(window.stripePublishableKey);
       const amount = selectedAmount();
-      const clientSecret = await requestPaymentIntent(amount);
+      clientSecret = await requestPaymentIntent(amount);
       syncedAmount = amount;
 
       const appearance = {
@@ -244,12 +250,35 @@
   }
 
   async function onAmountChange() {
-    showMessage('');
+    // Advice about a payment in doubt stays until the change succeeds.
+    if (!paymentInDoubt) showMessage('');
     try {
       await syncAmount();
+      showMessage('');
     } catch (error) {
       console.error('Error changing the donation amount:', error);
-      showMessage('We could not change the donation amount. Press Donate to try again.');
+      // The amount of a payment that went through cannot be changed.
+      showMessage(paymentInDoubt ? IN_DOUBT_MESSAGE : 'We could not change the donation amount. Press Donate to try again.');
+    }
+  }
+
+  // Stripe's status for the payment, or 'unknown' if we could not get it.
+  async function paymentStatus() {
+    let timer;
+    try {
+      const { paymentIntent, error } = await Promise.race([
+        stripe.retrievePaymentIntent(clientSecret),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Timed out.')), 20000);
+        }),
+      ]);
+      if (error) throw new Error(error.message);
+      return paymentIntent.status;
+    } catch (error) {
+      console.warn('Could not check whether the payment went through:', error);
+      return 'unknown';
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -286,7 +315,38 @@
       }
     }
 
+    const returnUrl = `${window.location.origin}/ghostkey/success${returnToParam}`;
+
+    let leaving = false;
+    // Look up a payment in doubt. If it went through, go where Stripe would
+    // have sent the donor; otherwise say what to do.
+    const checkPayment = async () => {
+      showMessage('Checking whether your payment went through. Keep this page open.');
+      const status = await paymentStatus();
+      if (status === 'succeeded') {
+        const url = new URL(returnUrl);
+        url.searchParams.set('payment_intent', paymentIntentId);
+        leaving = true;
+        window.location.assign(url);
+      } else if (status === 'canceled') {
+        showMessage('This payment was canceled and you were not charged. Reload the page to start again.');
+      } else {
+        showMessage(IN_DOUBT_MESSAGE);
+      }
+      return status;
+    };
+
     try {
+      if (paymentInDoubt) {
+        // Go on only if Stripe says the payment still needs something from the
+        // donor, such as a 3-D Secure prompt that was cut off: that status does
+        // not change until they try again. Otherwise the card form could hide
+        // the message above behind a complaint about an empty field.
+        const status = await checkPayment();
+        if (!status.startsWith('requires_')) return;
+        showMessage('');
+      }
+
       // Retries an amount change that failed, so the donor is never charged
       // for a tier other than the one selected.
       await syncAmount();
@@ -294,23 +354,32 @@
       // On success Stripe redirects to the success page.
       const { error } = await stripe.confirmPayment({
         elements,
-        confirmParams: {
-          return_url: `${window.location.origin}/ghostkey/success${returnToParam}`,
-        },
-      });
+        confirmParams: { return_url: returnUrl },
+      }).catch(error => ({ error }));
 
       if (error) {
-        if (error.type === "card_error" || error.type === "validation_error") {
+        if (error.type === "validation_error") {
+          // From the card form itself: says nothing about an earlier attempt.
+          showMessage(error.message);
+        } else if (error.type === "card_error" || error.code === "payment_intent_authentication_failure") {
+          // Refused by the bank, so not paid.
+          paymentInDoubt = false;
           showMessage(error.message);
         } else {
-          showMessage("An unexpected error occurred. Please try again.");
+          paymentInDoubt = true;
+          throw error;
         }
       }
     } catch (error) {
-      console.error('Error submitting the donation:', error);
-      showMessage("An unexpected error occurred. Please try again.");
+      // Not the whole object: Stripe's can hold the client secret.
+      console.error('Error submitting the donation:', error.type, error.code, error.message);
+      if (paymentInDoubt) {
+        await checkPayment();
+      } else {
+        showMessage("An unexpected error occurred. Please try again.");
+      }
     } finally {
-      submitting = false;
+      submitting = leaving;
       updateControls();
     }
   }

@@ -34,7 +34,7 @@ cargo make check-links       # broken internal links / dead #anchors (needs hugo
 python3 scripts/rewrite-paths.py --self-test  # link rewriting for the copy published on Freenet
 sh scripts/test-uninstall-docs.sh  # uninstall docs keep data deletion behind its warning
 node hugo-site/tests/try-invite-host.test.mjs  # /try/ opens River on web.freenet.org
-node hugo-site/tests/ghostkey-donation-form.test.mjs  # donation form errors, tier changes, Donate button
+node hugo-site/tests/ghostkey-donation-form.test.mjs  # donation form errors, tier changes, lost payment replies
 node hugo-site/tests/ghostkey-success.test.mjs  # key is marked saved only when it was; failures are explained
 node hugo-site/tests/latest-news-release-link.test.mjs  # front-page release entry links to its announcement (needs hugo-site/public)
 node hugo-site/tests/river-invite-errors.test.mjs  # invite button: errors can be retried, Copy has a fallback
