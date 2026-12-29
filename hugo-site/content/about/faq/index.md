@@ -389,7 +389,7 @@ On Linux, you need `sudo ~/.local/bin/freenet uninstall --system` instead if Fre
 system-wide service. It does if `/etc/systemd/system/freenet.service` exists (the installer sets that
 up whenever it can use `sudo`), or if you set up a runit or OpenRC service, as on Void or Alpine. Use
 `doas` if you have no `sudo`, and give the full path, because `~/.local/bin` is not on `sudo`'s PATH.
-Otherwise do not use `sudo`: it would act on root's files instead of yours. The
+Otherwise do not use `sudo`: it would look for root's Freenet instead of yours. The
 [uninstall guide](/uninstall/) has a command that tells you which kind you have.
 
 If the `freenet` binary isn't on your PATH, invoke it by full path:

@@ -96,7 +96,7 @@ ls -d /etc/systemd/system/freenet.service /etc/sv/freenet /etc/runit/sv/freenet 
   Without `sudo` the command cannot remove the service, and stops with an error. The `uninstall.sh`
   fallback does not remove a system-wide service either, but it prints the commands that do.
 - **It prints nothing** (a user service, or no service): run `freenet uninstall` without `sudo`.
-  Under `sudo` it would act on root's files instead of yours. If you started Freenet by hand or with
+  Under `sudo` it would look for root's Freenet instead of yours. If you started Freenet by hand or with
   the installer's loop, press Ctrl+C in that terminal first, because uninstalling does not stop it.
 
 If `freenet` isn't on your PATH, call it by full path: `~/.local/bin/freenet uninstall`.
