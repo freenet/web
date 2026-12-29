@@ -340,8 +340,12 @@ document.addEventListener('DOMContentLoaded', function() {
             // No clipboard API (the page is not on HTTPS or localhost), or the
             // browser refused. Select the code, so that if the older copy
             // command fails too the visitor can copy it by hand.
-            window.getSelection().selectAllChildren(code);
-            copied = document.execCommand('copy');
+            try {
+                window.getSelection().selectAllChildren(code);
+                copied = document.execCommand('copy');
+            } catch (_) {
+                copied = false;
+            }
         }
         this.textContent = copied ? 'Copied!' : 'Press Ctrl/Cmd+C';
         setTimeout(() => { this.textContent = 'Copy'; }, 2000);

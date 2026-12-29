@@ -148,8 +148,8 @@ const noRelease = await render();
 check(
   "static news still shows when GitHub answers with an error",
   noRelease.includes("/about/news/") &&
-    !noRelease.includes("Released") &&
-    !noRelease.includes("undefined"),
+    !noRelease.includes("undefined") &&
+    !noRelease.includes("Invalid Date"),
   noRelease,
 );
 

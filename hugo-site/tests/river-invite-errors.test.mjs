@@ -5,6 +5,7 @@
 //
 // Usage: node hugo-site/tests/river-invite-errors.test.mjs
 
+import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,9 +35,10 @@ const offline = async () => {
   throw new TypeError("Failed to fetch");
 };
 
-// `mint` answers each POST /create-invite in turn. The challenge route answers
-// 404, which keeps proof of work out of this test.
-function loadPage({ oneClick, mint = [], navigator = {}, execCommand = () => false }) {
+// `mint` answers each POST /create-invite in turn, and `challenge` each GET
+// /invite-challenge. Without one that route answers 404, and the script then
+// skips proof of work.
+function loadPage({ oneClick, mint = [], challenge = [], navigator = {}, execCommand = () => false }) {
   const elements = {};
   const element = (id) => {
     if (!ids.has(id)) return null;
@@ -57,6 +59,7 @@ function loadPage({ oneClick, mint = [], navigator = {}, execCommand = () => fal
   let ready;
   const window = {
     ghostkeyApiUrl: "https://api.example",
+    crypto: webcrypto,
     location: page.location,
     addEventListener: (event, fn) => {
       page.windowListeners[event] = fn;
@@ -78,9 +81,11 @@ function loadPage({ oneClick, mint = [], navigator = {}, execCommand = () => fal
       execCommand,
     },
     TextEncoder,
+    crypto: webcrypto,
+    performance,
     setTimeout: () => 0,
     fetch: async (url) =>
-      url.endsWith("/invite-challenge") ? reply(404, {})() : mint.shift()(),
+      (url.endsWith("/invite-challenge") ? (challenge.shift() ?? reply(404, {})) : mint.shift())(),
   });
   ready();
   page.click = async (id) => {
@@ -147,6 +152,24 @@ for (const oneClick of [true, false]) {
   }
 }
 
+// Difficulty 0: the first nonce already solves it.
+const easy = reply(200, { challenge: "00".repeat(16), difficulty: 0 });
+for (const [name, challenge, mint] of [
+  ["challenge refused with 503", [reply(503), easy], [invited]],
+  ["challenge request offline", [offline, easy], [invited]],
+  ["challenge that is JSON null", [reply(200, null), easy], [invited]],
+  ["mint refused after proof of work", [easy, easy], [failures["429 with a wait"], invited]],
+]) {
+  await test(`${name}, then Try again works`, async () => {
+    const page = loadPage({ challenge, mint });
+    await page.click("get-invite-btn");
+    equal(page.visible(), "error", "shown after the failure");
+    await page.click("invite-retry-btn");
+    equal(page.visible(), "result", "shown after the retry");
+    equal(challenge.length + mint.length, 0, "unused API answers");
+  });
+}
+
 await test("429 says how long to wait", async () => {
   const page = loadPage({ mint: [failures["429 with a wait"]] });
   await page.click("get-invite-btn");
@@ -206,6 +229,15 @@ for (const [name, navigator] of [
     equal(page.element("copy-invite-btn").textContent, "Press Ctrl/Cmd+C", "button");
   });
 }
+
+await test("Copy still says what to do when execCommand throws", async () => {
+  const page = await copy({
+    execCommand: () => {
+      throw new Error("unsupported");
+    },
+  });
+  equal(page.element("copy-invite-btn").textContent, "Press Ctrl/Cmd+C", "button");
+});
 
 await test("the River link opens without a referrer or opener", () => {
   const link = shortcode.match(/<a id="invite-link"[^>]*>/)[0];

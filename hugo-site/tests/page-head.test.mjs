@@ -24,7 +24,9 @@ const callers = [];
 for (const file of readdirSync(site, { recursive: true })) {
   if (!file.endsWith("index.html")) continue;
   const html = readFileSync(join(site, file), "utf8");
-  const head = html.slice(0, html.search(/<body[\s>]/));
+  // Redirect pages are a <head> with no <body>.
+  const body = html.search(/<body[\s>]/);
+  const head = body < 0 ? html : html.slice(0, body);
   if (UNUSED.test(head)) problems.push(`${file}: loads an unused library in <head>`);
   const calls = CALLS_API.test(html);
   if (calls) callers.push(file);
