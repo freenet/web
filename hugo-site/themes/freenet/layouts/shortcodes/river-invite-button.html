@@ -117,7 +117,7 @@
         <p class="success-text">Your invite is ready!</p>
 
         <p>Click the button below to open River and join the chat:</p>
-        <a id="invite-link" href="#" target="_blank" class="invite-btn invite-link-btn">
+        <a id="invite-link" href="#" target="_blank" rel="noopener noreferrer" class="invite-btn invite-link-btn">
             Open River &amp; Join Chat
         </a>
 
@@ -140,6 +140,7 @@
     <div id="invite-error" style="display: none;">
         <p id="error-message" class="error-text"></p>
         <p id="retry-message" style="font-size: 14px;"></p>
+        <button id="invite-retry-btn" class="invite-btn invite-btn-primary">Try again</button>
     </div>
 
     <div id="invite-loading" style="display: none;">
@@ -244,10 +245,19 @@ document.addEventListener('DOMContentLoaded', function() {
         throw new Error('Invite verification took too long');
     }
 
+    async function callApi(path, options) {
+        try {
+            return await fetch(`${apiUrl}${path}`, options);
+        } catch (_) {
+            // The browser's own text here is "Failed to fetch" or similar.
+            throw new Error('Could not reach the invite server. Check your connection and try again.');
+        }
+    }
+
     async function readApiResponse(response) {
         let data = {};
         try {
-            data = await response.json();
+            data = (await response.json()) || {};
         } catch (_) {
             // Preserve the HTTP status below when an upstream error is not JSON.
         }
@@ -264,13 +274,13 @@ document.addEventListener('DOMContentLoaded', function() {
         // A challenge is short-lived and single-use. Retry once if it expires or
         // races with a duplicate submission, without bothering the user.
         for (let attempt = 0; attempt < 2; attempt++) {
-            const challengeResponse = await fetch(`${apiUrl}/invite-challenge`);
+            const challengeResponse = await callApi('/invite-challenge');
             // Deployment compatibility: publish this page first, then update
             // gkapi. The old API has no challenge route, so it remains usable
             // during that short rollout window. The new API never accepts this
             // legacy request, so it cannot bypass proof of work afterward.
             if (challengeResponse.status === 404) {
-                const legacyResponse = await fetch(`${apiUrl}/create-invite`, {
+                const legacyResponse = await callApi('/create-invite', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({})
@@ -282,7 +292,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const nonce = await solveChallenge(challenge);
             loadingMessage.textContent = 'Joining the chat…';
 
-            const response = await fetch(`${apiUrl}/create-invite`, {
+            const response = await callApi('/create-invite', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -321,15 +331,27 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    document.getElementById('copy-invite-btn').addEventListener('click', function() {
-        const code = document.getElementById('invite-code-text').textContent;
-        navigator.clipboard.writeText(code).then(() => {
-            this.textContent = 'Copied!';
-            setTimeout(() => { this.textContent = 'Copy'; }, 2000);
-        });
+    document.getElementById('copy-invite-btn').addEventListener('click', async function() {
+        const code = document.getElementById('invite-code-text');
+        let copied = true;
+        try {
+            await navigator.clipboard.writeText(code.textContent);
+        } catch (_) {
+            // No clipboard API (the page is not on HTTPS or localhost), or the
+            // browser refused. Select the code, so that if the older copy
+            // command fails too the visitor can copy it by hand.
+            try {
+                window.getSelection().selectAllChildren(code);
+                copied = document.execCommand('copy');
+            } catch (_) {
+                copied = false;
+            }
+        }
+        this.textContent = copied ? 'Copied!' : 'Press Ctrl/Cmd+C';
+        setTimeout(() => { this.textContent = 'Copy'; }, 2000);
     });
 
-    getInviteBtn.addEventListener('click', async function() {
+    async function startInvite() {
         inviteForm.style.display = 'none';
         inviteLoading.style.display = 'block';
         inviteError.style.display = 'none';
@@ -339,6 +361,9 @@ document.addEventListener('DOMContentLoaded', function() {
         try {
             const data = await requestInvite();
             const inviteCode = data.invite_code;
+            if (typeof inviteCode !== 'string' || !inviteCode) {
+                throw new Error('The invite server did not return an invitation. Please try again.');
+            }
             const riverUrl = `${riverBaseUrl}?invitation=${encodeURIComponent(inviteCode)}`;
 
             if (oneClick) {
@@ -355,6 +380,19 @@ document.addEventListener('DOMContentLoaded', function() {
 
         } catch (error) {
             showInviteError(error);
+        }
+    }
+
+    getInviteBtn.addEventListener('click', startInvite);
+    document.getElementById('invite-retry-btn').addEventListener('click', startInvite);
+
+    // Going Back from River can restore this page as it was left: still showing
+    // the loading message, with nothing to click.
+    window.addEventListener('pageshow', function(event) {
+        if (event.persisted && oneClick) {
+            inviteLoading.style.display = 'none';
+            inviteError.style.display = 'none';
+            inviteForm.style.display = 'block';
         }
     });
 });

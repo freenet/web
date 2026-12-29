@@ -1,6 +1,3 @@
 {{- with resources.Get "js/main.js" }}
   <script src="{{ .RelPermalink }}"></script>
 {{- end }}
-<script src="{{ "js/nacl.min.js" | relURL }}"></script>
-<script src="{{ "js/nacl-util.min.js" | relURL }}"></script>
-<script src="{{ "js/cbor.min.js" | relURL }}"></script>
