@@ -48,6 +48,7 @@ async function loadForm({ api = okApi, stripe = {}, storage = {}, storageBlocked
   }));
   const intent = { amount: null };
   const windowListeners = {};
+  const timers = new Map();
   let ready;
   const context = {
     window: {
@@ -101,8 +102,8 @@ async function loadForm({ api = okApi, stripe = {}, storage = {}, storageBlocked
     }),
     URLSearchParams,
     AbortController,
-    setTimeout: () => 0,
-    clearTimeout() {},
+    setTimeout: (fn) => (timers.set(fn, fn), fn),
+    clearTimeout: (id) => timers.delete(id),
   };
   vm.runInNewContext(script, context);
   const initialised = ready();
@@ -112,6 +113,7 @@ async function loadForm({ api = okApi, stripe = {}, storage = {}, storageBlocked
     radios,
     storage,
     initialised,
+    runTimers: () => timers.forEach((fn) => fn()),
     pageshow: (persisted) => windowListeners.pageshow({ persisted }),
     pick(value) {
       for (const radio of radios) radio.checked = radio.value === value;
@@ -284,13 +286,21 @@ test("Donate works again after confirmPayment rejects", async () => {
   assert.match(form.element("payment-message").textContent, /unexpected error/);
 });
 
-test("a declined card's message stays until the next attempt", async () => {
-  const replies = [{ error: { type: "card_error", message: "Declined." } }, {}];
+test("a declined card's message stays until the next attempt or amount change", async () => {
+  const declined = { error: { type: "card_error", message: "Declined." } };
+  const replies = [declined, declined, {}];
   const form = await readyForm({ stripe: { confirmPayment: async () => replies.shift() } });
+  const message = () => form.element("payment-message").textContent;
   await form.submit();
-  assert.equal(form.element("payment-message").textContent, "Declined.");
+  form.runTimers();
+  assert.equal(message(), "Declined.");
+  form.pick("20");
+  await settle();
+  assert.equal(message(), "");
   await form.submit();
-  assert.equal(form.element("payment-message").textContent, "");
+  assert.equal(message(), "Declined.");
+  await form.submit();
+  assert.equal(message(), "");
 });
 
 test("an HTTP error or a missing client secret on the first request shows the error", async () => {

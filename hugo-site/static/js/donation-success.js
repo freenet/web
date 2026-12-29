@@ -240,25 +240,26 @@ async function fetchQuotedNotaryCertificate(paymentIntentId) {
   }
 }
 
+// The certificate the donation form stored in this browser, if any. The legacy
+// delegate key is for sessions opened before the rename; its removal is tracked
+// in freenet/web#24.
+function storedNotaryCertificate() {
+  try {
+    return (
+      localStorage.getItem('notary_certificate_base64') ||
+      localStorage.getItem('delegate_certificate_base64')
+    );
+  } catch (error) {
+    console.warn("Browser storage is blocked:", error);
+    return null;
+  }
+}
+
 async function generateAndSignCertificate(paymentIntentId) {
   console.log("Starting generateAndSignCertificate");
   try {
-      let notaryCertificateBase64 = await fetchQuotedNotaryCertificate(paymentIntentId);
-      // Fallback: read the canonical notary key first, then the legacy
-      // delegate key for sessions opened before the rename. We write the
-      // canonical key on migration so future reads are clean, but we do
-      // NOT delete the legacy key for one release in case an old cached
-      // tab reads it. Removal tracked for a future release in freenet/web#24.
-      if (!notaryCertificateBase64) {
-        notaryCertificateBase64 = localStorage.getItem('notary_certificate_base64');
-      }
-      if (!notaryCertificateBase64) {
-        notaryCertificateBase64 = localStorage.getItem('delegate_certificate_base64');
-        if (notaryCertificateBase64) {
-          localStorage.setItem('notary_certificate_base64', notaryCertificateBase64);
-        }
-      }
-
+    const notaryCertificateBase64 =
+      (await fetchQuotedNotaryCertificate(paymentIntentId)) || storedNotaryCertificate();
     if (!notaryCertificateBase64) {
       throw new Error('could not load the notary certificate for this payment. Please reload the page to try again.');
     }

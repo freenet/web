@@ -23,6 +23,7 @@ const KEY = "-----BEGIN SIGNING_KEY_V1-----\nBB==\n-----END SIGNING_KEY_V1-----\
 async function loadPage({
   search = "?payment_intent=pi_1&redirect_status=succeeded",
   notary = "cert",
+  storage = {},
   sign = { status: 200, body: JSON.stringify({ blind_signature_base64: "sig" }) },
   unblind = () => ({ armored_ghost_key_cert: CERT, armored_ghost_key_signing_key: KEY }),
   clipboard,
@@ -64,7 +65,11 @@ async function loadPage({
       body: { appendChild() {}, removeChild() {} },
       execCommand: execCopy,
     },
-    localStorage: { getItem: () => null, setItem() {} },
+    // `storage: null` is a browser that blocks storage: any access throws.
+    get localStorage() {
+      if (!storage) throw new Error("SecurityError");
+      return { getItem: (key) => storage[key] ?? null };
+    },
     console: { log() {}, error() {}, warn() {} },
     nacl: { randomBytes: (n) => new Uint8Array(n) },
     testWasm: {
@@ -219,9 +224,23 @@ test("a failed payment is reported without asking for a signature", async () => 
 });
 
 test("a missing notary certificate is explained before the donation is spent", async () => {
-  const page = await loadPage({ notary: null });
-  assert.match(page.error(), /reload the page/);
-  assert(!page.requests.some((url) => url.endsWith("/sign-certificate")));
+  for (const storage of [{}, null]) {
+    const page = await loadPage({ notary: null, storage });
+    assert.match(page.error(), /reload the page/);
+    assert(!page.requests.some((url) => url.endsWith("/sign-certificate")));
+  }
+});
+
+test("a stored notary certificate is used when the API has none", async () => {
+  for (const key of ["notary_certificate_base64", "delegate_certificate_base64"]) {
+    const page = await loadPage({ notary: null, storage: { [key]: "cert" } });
+    assert.equal(page.element("combinedKey").value, `${CERT}\n\n${KEY}`);
+  }
+});
+
+test("a browser that blocks storage still gets its key", async () => {
+  const page = await loadPage({ storage: null });
+  assert.equal(page.element("combinedKey").value, `${CERT}\n\n${KEY}`);
 });
 
 test("the server's error is shown as text, not raw JSON", async () => {

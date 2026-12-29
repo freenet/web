@@ -34,13 +34,13 @@
     <div id="payment-element" style="margin-bottom: 20px;">
       <!-- Stripe Elements will be inserted here -->
     </div>
-    <div id="payment-message" role="alert" style="color: var(--fn-danger); margin-bottom: 10px;"></div>
+    <div id="payment-message" role="alert" class="donation-error" style="margin-bottom: 10px;"></div>
     <button id="submit" disabled class="button is-primary" style="width: 100%; padding: 10px; background-color: var(--color-primary); color: var(--fn-on-accent); border: none; border-radius: 5px;">
       Donate
     </button>
   </form>
   <!-- Outside the form, which is hidden when this is shown. -->
-  <div id="error-message" role="alert" style="margin-top: 20px; color: var(--fn-danger);"></div>
+  <div id="error-message" role="alert" class="donation-error" style="margin-top: 20px;"></div>
 </div>
 
 <script src="https://js.stripe.com/v3/"></script>
@@ -53,6 +53,11 @@
   }
   .donation-amount-label input[type="radio"] {
     margin-right: 5px;
+  }
+  /* The light theme's --fn-danger: this box stays light in dark mode, where
+     the token's pale pink would be unreadable. */
+  .donation-error {
+    color: #a03242;
   }
   #submit:disabled {
     opacity: 0.5;
