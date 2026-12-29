@@ -132,6 +132,9 @@ jobs:
           sh -n hugo-site/static/uninstall.sh
           grep -Eq 'id="?turn-off-telemetry"?' hugo-site/public/configuration/index.html
 
+      - name: Check that the copy on Freenet links to freenet.org for invitations
+        run: node hugo-site/tests/freenet-copy-invite.test.mjs
+
       - name: Install fdev
         run: cargo install fdev
         env:

@@ -105,6 +105,19 @@
 }
 </style>
 
+{{/* `cargo make build-freenet` builds the copy of this site published on Freenet.
+     A peer serves it under a policy that lets a page connect only to that peer,
+     so the button's calls to the invite API are always blocked there, whatever
+     origins the API allows. Link to the same page on freenet.org instead. */}}
+{{ if hasPrefix site.BaseURL "/v1/contract/web/" }}
+<div class="invite-container">
+    <p>Join <strong>{{ .Get "room" | default "Freenet Chat" }}</strong></p>
+    <a href="https://freenet.org{{ .Page.Path }}/#invite-form" target="_blank" rel="noopener noreferrer" class="invite-btn invite-link-btn">
+        {{ .Get "cta" | default "Join the Freenet chat room" }} on freenet.org
+    </a>
+    <p class="note">You're reading a copy of this site hosted on Freenet. Invitations come from a web server that pages on Freenet can't contact, so this opens the same page on freenet.org.</p>
+</div>
+{{ else }}
 <div class="invite-container">
     <div id="invite-form">
         <p>Join <strong>{{ .Get "room" | default "Freenet Chat" }}</strong></p>
@@ -397,3 +410,4 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 });
 </script>
+{{ end }}

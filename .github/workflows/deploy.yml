@@ -212,6 +212,9 @@ jobs:
           node hugo-site/tests/ghostkey-donation-form.test.mjs
           node hugo-site/tests/ghostkey-success.test.mjs
 
+      - name: Check that the copy on Freenet links to freenet.org for invitations
+        run: node hugo-site/tests/freenet-copy-invite.test.mjs
+
       - name: Check that the front-page release entry links to its announcement post
         run: node hugo-site/tests/latest-news-release-link.test.mjs
 
