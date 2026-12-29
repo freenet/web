@@ -24,6 +24,10 @@ PUBLIC_SITE = "https://freenet.org"
 # /ghostkey, /ghostkey/create/, /ghostkey?x, /ghostkey#y; not /ghostkey-news/.
 GHOSTKEY_PATH = re.compile(r"/ghostkey(?![^/?#])")
 
+# A start tag. Only text inside one is rewritten, so that a page can show
+# `href="/about/"` as an example.
+TAG = re.compile(r"""<[a-zA-Z](?:[^>"']|"[^"]*"|'[^']*')*>""")
+
 # An attribute value that is double-quoted, single-quoted or, as Hugo's minifier
 # writes most of them, unquoted. A value must start with "/" (srcset: contain
 # one) so that script text such as `'<a href=' + url` is not taken for HTML.
@@ -43,7 +47,7 @@ SRCSET_CANDIDATE = re.compile(r"([\s,]*)(\S*[^\s,])(,+(?=\s|$)|[^,]*)")
 def rewrite_url(url, base):
     if not url.startswith("/") or url.startswith("//"):
         return url
-    in_base = url == base or url.startswith(base + "/")
+    in_base = url.startswith(base) and url[len(base) :][:1] in ("", "/", "?", "#")
     path = url[len(base) :] if in_base else url
     if GHOSTKEY_PATH.match(path):
         return PUBLIC_SITE + path
@@ -67,11 +71,18 @@ def rewrite_html(content, base):
 
         return replace
 
-    content = LINK_ATTR.sub(with_value(rewrite_url), content)
-    return SRCSET_ATTR.sub(with_value(rewrite_srcset), content)
+    def rewrite_tag(m):
+        tag = LINK_ATTR.sub(with_value(rewrite_url), m.group(0))
+        return SRCSET_ATTR.sub(with_value(rewrite_srcset), tag)
+
+    return TAG.sub(rewrite_tag, content)
 
 
 def self_test():
+    import contextlib
+    import io
+    import tempfile
+
     base = "/v1/contract/web/KEY"
     # (input, expected output), with BASE standing for the contract base path.
     cases = [
@@ -86,9 +97,13 @@ def self_test():
         # Left alone: already rewritten, other sites, relative, in-page.
         ("<a href=BASE/about/>", "<a href=BASE/about/>"),
         ('<a href="BASE/">', '<a href="BASE/">'),
+        ('<a href="BASE#top">', '<a href="BASE#top">'),
         ('<script src="//cdn.example/x.js">', '<script src="//cdn.example/x.js">'),
         ("<a href=https://example.com/a/>", "<a href=https://example.com/a/>"),
         ('<a href="faq/"><a href="#top">', '<a href="faq/"><a href="#top">'),
+        # An example shown on the page is not a link.
+        ('<code>href="/about/"</code> <a href=/b/>', '<code>href="/about/"</code> <a href=BASE/b/>'),
+        ('<a title="a > b" href="/about/">', '<a title="a > b" href="BASE/about/">'),
         # Script text is not an attribute.
         ("s='<a href='+u+' title=\"/x\">'", "s='<a href='+u+' title=\"/x\">'"),
         # Every srcset candidate, with or without spaces after the commas.
@@ -132,8 +147,25 @@ def self_test():
                 print("FAIL %s\n  got  %s\n  want %s" % (source, got, expected), file=sys.stderr)
                 failed += 1
                 break
+
+    # The same through main(), on files.
+    with tempfile.TemporaryDirectory(prefix="rewrite-paths-selftest-") as root:
+        page, other = os.path.join(root, "a", "index.html"), os.path.join(root, "a.txt")
+        os.mkdir(os.path.dirname(page))
+        for path in (page, other):
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("<a href=/café/>")
+        with contextlib.redirect_stdout(io.StringIO()):
+            status = main(["rewrite-paths.py", root, base + "/"])
+        for path, expected in ((page, "<a href=%s/café/>" % base), (other, "<a href=/café/>")):
+            with open(path, encoding="utf-8") as f:
+                got = f.read()
+            if status != 0 or got != expected:
+                print("FAIL %s: status %s, got %s" % (path, status, got), file=sys.stderr)
+                failed += 1
+
     if failed:
-        print("self-test FAILED (%d of %d cases)" % (failed, len(cases)), file=sys.stderr)
+        print("self-test FAILED (%d failures)" % failed, file=sys.stderr)
         return 1
     print("self-test passed (%d cases)" % len(cases))
     return 0

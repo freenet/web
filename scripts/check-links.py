@@ -390,6 +390,9 @@ def self_test():
                 "chain-%d/index.html" % hop,
                 '<head><meta http-equiv="refresh" content="0; url=/chain-%d/"></head>' % (hop + 1),
             )
+        # The chain ends at a real page that has the id, so only its length can
+        # make it fail, and only from its first page.
+        write("chain-%d/index.html" % (MAX_REDIRECTS + 2), '<h1 id="anything">the end</h1>')
         write(
             "dangling-alias/index.html",
             '<head><meta http-equiv="refresh" content="0; url=/never-built/"></head>',
@@ -469,8 +472,8 @@ def self_test():
                 "/never-built/",
                 "/loop-a/",
                 "/loop-b/",
+                "/chain-2/",
             ]
-            + ["/chain-%d/" % (hop + 1) for hop in range(1, MAX_REDIRECTS + 2)]
         )
         if found != expected:
             print("self-test FAILED", file=sys.stderr)

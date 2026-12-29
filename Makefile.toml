@@ -1,5 +1,6 @@
 # cargo-make runs every `script` below with `set -e`, so a failing command stops
-# the task; the scripts do not need to say so themselves.
+# the task; the scripts do not need to say so themselves. As always with
+# `set -e`, that excludes a command on the left of `&&`.
 [config]
 default_to_workspace = false
 
@@ -121,7 +122,8 @@ dependencies = ["generate-notary-keys"]
 [tasks.test-ghostkey]
 description = "Run ghostkey tests"
 script = """
-./rust/cli/test_ghostkey.sh
+cd rust/cli
+./test_ghostkey.sh
 """
 
 [tasks.build-hugo-dev]

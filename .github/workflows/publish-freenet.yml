@@ -95,8 +95,8 @@ jobs:
       # Checks an ordinary build rather than `cargo make build-freenet`'s
       # output, which rewrites every path for the contract baseURL and
       # deletes the directories that need a server (/wasm, /ghostkey,
-      # /slides) — dangling links there are expected, so it cannot be
-      # compared against. That makes this a proxy for what ships, and the
+      # /slides) — dangling links to /slides are expected there, so it cannot
+      # be compared against. That makes this a proxy for what ships, and the
       # proxy differs in one known way: /wasm is absent here (it is
       # gitignored and only deploy.yml builds it), which is what the
       # contract gets anyway since build-freenet deletes it.
