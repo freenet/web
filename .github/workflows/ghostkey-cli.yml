@@ -3,7 +3,7 @@
 # People install it with `cargo install ghostkey` on whatever they run, and it
 # once used Unix-only file permission calls that stopped it compiling on
 # Windows. Like that command, this uses no lockfile, so a red run can also be an
-# upstream release.
+# upstream release; the weekly run catches those without a change here.
 name: ghostkey CLI
 
 on:
@@ -18,6 +18,8 @@ on:
       - "rust/cli/**"
       - "rust/gklib/**"
       - ".github/workflows/ghostkey-cli.yml"
+  schedule:
+    - cron: "23 6 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -37,17 +39,24 @@ jobs:
     timeout-minutes: 30
     defaults:
       run:
+        shell: bash
         working-directory: rust/cli
     steps:
       - uses: actions/checkout@v4
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust/cli
+
+      - name: Formatting
+        if: runner.os == 'Linux'
+        run: cargo fmt -- --check
 
       - name: Test
         run: cargo test

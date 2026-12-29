@@ -440,7 +440,8 @@ fn restrict_to_owner(file_path: &Path) -> std::io::Result<()> {
 fn restrict_to_owner(file_path: &Path) -> std::io::Result<()> {
     eprintln!(
         "{}: access to {} was not restricted, because ghostkey can only do that on Unix. \
-         Anyone who can read its folder can read this private key.",
+         Anyone who can read its folder can read this private key, so keep it in a folder \
+         that only you can read.",
         "warning".yellow(),
         file_path.display(),
     );
@@ -577,7 +578,8 @@ mod signing_key_file_tests {
     use super::*;
     use tempfile::tempdir;
 
-    /// Runs every command that writes a signing key, on every platform.
+    /// Runs every command that writes a signing key, then signs and verifies a
+    /// message with the result, on every platform.
     #[test]
     fn key_generation_writes_usable_signing_keys() {
         let dir = tempdir().unwrap();
@@ -595,7 +597,22 @@ mod signing_key_file_tests {
 
         assert_eq!(generate_ghost_key_cmd(&notary_cert, &notary_key, dir), 0);
         let ghost_key_file = dir.join("ghost_key_signing_key.pem");
-        SigningKey::from_file(&ghost_key_file).unwrap();
+        let ghost_key = SigningKey::from_file(&ghost_key_file).unwrap();
+        let ghost_cert =
+            GhostkeyCertificateV1::from_file(&dir.join("ghost_key_certificate.pem")).unwrap();
+
+        let master_verifying_key = Some(master_key.verifying_key());
+        let signed = dir.join("signed.pem");
+        let output = dir.join("message.txt");
+        assert_eq!(
+            sign_message_cmd(ghost_cert, &ghost_key, b"hello", &signed),
+            0
+        );
+        assert_eq!(
+            verify_signed_message_cmd(&signed, &master_verifying_key, Some(&output)),
+            0
+        );
+        assert_eq!(fs::read(&output).unwrap(), b"hello");
 
         #[cfg(unix)]
         for file in [&master_key_file, &notary_key_file, &ghost_key_file] {
