@@ -48,19 +48,19 @@ SRCSET_ATTR = re.compile(
 SRCSET_CANDIDATE = re.compile(r"([\s,]*)(\S*[^\s,])(,+(?=\s|$)|[^,]*)")
 
 
-def rewrite_url(url, base):
+def rewrite_url(url, base, is_link=True):
     if not url.startswith("/") or url.startswith("//"):
         return url
     in_base = url.startswith(base) and url[len(base) :][:1] in ("", "/", "?", "#")
     path = url[len(base) :] if in_base else url
-    if NOT_IN_COPY.match(path):
+    if is_link and NOT_IN_COPY.match(path):
         return PUBLIC_SITE + path
     return base + path
 
 
 def rewrite_srcset(srcset, base):
     return SRCSET_CANDIDATE.sub(
-        lambda m: m.group(1) + rewrite_url(m.group(2), base) + m.group(3), srcset
+        lambda m: m.group(1) + rewrite_url(m.group(2), base, False) + m.group(3), srcset
     )
 
 
@@ -71,13 +71,15 @@ def rewrite_html(content, base):
             # the attribute name and any quotes.
             group = m.lastindex
             start, end = m.start(group) - m.start(), m.end(group) - m.start()
-            return m.group(0)[:start] + rewrite(m.group(group), base) + m.group(0)[end:]
+            return m.group(0)[:start] + rewrite(m, m.group(group)) + m.group(0)[end:]
 
         return replace
 
     def rewrite_tag(m):
-        tag = LINK_ATTR.sub(with_value(rewrite_url), m.group(0))
-        return SRCSET_ATTR.sub(with_value(rewrite_srcset), tag)
+        tag = LINK_ATTR.sub(
+            with_value(lambda attr, url: rewrite_url(url, base, attr.group(1) == "href=")), m.group(0)
+        )
+        return SRCSET_ATTR.sub(with_value(lambda _attr, srcset: rewrite_srcset(srcset, base)), tag)
 
     return TAG.sub(rewrite_tag, content)
 
@@ -158,6 +160,10 @@ def self_test():
         ("<a href=/ghostkey-news/>", "<a href=BASE/ghostkey-news/>"),
         # So do links to the slides of a talk.
         ("<a href=/presentations/a-talk/>", "<a href=https://freenet.org/presentations/a-talk/>"),
+        # An image or script cannot: a Freenet peer blocks those of other sites.
+        # check-links.py then reports it as missing.
+        ("<img src=/ghostkey/a.png>", "<img src=BASE/ghostkey/a.png>"),
+        ('<img srcset="/ghostkey/a.png 2x">', '<img srcset="BASE/ghostkey/a.png 2x">'),
     ]
     failed = 0
     for source, expected in cases:
@@ -186,7 +192,7 @@ def self_test():
         with open(sitemap_path, "w", encoding="utf-8") as f:
             f.write(sitemap % full)
         feed_path = os.path.join(root, "a", "feed.xml")
-        feed = "<link>%s/about/</link><link>%s/presentations/a-talk/</link>"
+        feed = "<link>%s/about/</link><guid>%s/presentations/a-talk/</guid>"
         with open(feed_path, "w", encoding="utf-8") as f:
             f.write(feed % (base, base))
         with contextlib.redirect_stdout(io.StringIO()):

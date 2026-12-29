@@ -600,7 +600,11 @@ def main(argv):
     if not os.path.isdir(root):
         print("No such directory: %s (build the site first)" % root, file=sys.stderr)
         return 2
-    return report(root, argv[2].rstrip("/") if len(argv) > 2 else "")
+    base = argv[2].rstrip("/") if len(argv) > 2 else ""
+    if len(argv) > 2 and not base.startswith("/"):
+        print("The base path must start with / and name a directory: %s" % argv[2], file=sys.stderr)
+        return 2
+    return report(root, base)
 
 
 if __name__ == "__main__":
