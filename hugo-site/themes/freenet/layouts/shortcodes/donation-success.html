@@ -48,6 +48,11 @@
         <strong>Download it, or import it to Freenet, before you close this tab.</strong>
       </div>
 
+      <div id="importNotice" class="gk-unsaved" style="display: none;">
+        <strong>The import opened in a new tab, but this page cannot tell whether it worked.</strong>
+        Check that your Ghost Key appears there, or download it, before you close this page.
+      </div>
+
       <div id="savedConfirmation" class="gk-saved" style="display: none;">
         Saved — you can close this page. Keep the file somewhere you will still
         have it later; on most setups your Freenet node holds the only other copy.
@@ -56,7 +61,7 @@
   </div>
 </div>
 
-<div id="errorMessage" style="display: none; color: red;"></div>
+<div id="errorMessage" role="alert" style="display: none; color: var(--fn-danger);"></div>
 
 <style>
   .freenet-blue {

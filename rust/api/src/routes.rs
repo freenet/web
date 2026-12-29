@@ -204,10 +204,14 @@ fn certificate_error_response(e: CertificateError) -> (StatusCode, Json<ErrorRes
         CertificateError::KeyError(_) => {
             // The detail (server paths, metadata values) is logged
             // above; the client only needs to know it was ours.
-            (StatusCode::INTERNAL_SERVER_ERROR, Json(ErrorResponse {
-                        error: "The server could not load its signing key. Please try again later; you can still get the Ghost Key for this donation.".to_string(),
-                        status: StatusCode::INTERNAL_SERVER_ERROR.as_u16(),
-                    }))
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(ErrorResponse {
+                    error: "The server could not load its signing key. Please try again later."
+                        .to_string(),
+                    status: StatusCode::INTERNAL_SERVER_ERROR.as_u16(),
+                }),
+            )
         }
         _ => (
             StatusCode::INTERNAL_SERVER_ERROR,

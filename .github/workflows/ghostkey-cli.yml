@@ -1,0 +1,65 @@
+# Test the ghostkey CLI (rust/cli) on Linux and Windows.
+#
+# People install it with `cargo install ghostkey` on whatever they run, and it
+# once used Unix-only file permission calls that stopped it compiling on
+# Windows. Like that command, this uses no lockfile, so a red run can also be an
+# upstream release; the weekly run catches those without a change here.
+name: ghostkey CLI
+
+on:
+  pull_request:
+    paths:
+      - "rust/cli/**"
+      - "rust/gklib/**"
+      - ".github/workflows/ghostkey-cli.yml"
+  push:
+    branches: [main]
+    paths:
+      - "rust/cli/**"
+      - "rust/gklib/**"
+      - ".github/workflows/ghostkey-cli.yml"
+  schedule:
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ghostkey-cli-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: rust/cli
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/cli
+
+      - name: Formatting
+        if: runner.os == 'Linux'
+        run: cargo fmt -- --check
+
+      - name: Test
+        run: cargo test
+
+      - name: Verify a real Ghost Key certificate
+        run: cargo run -- verify-ghost-key --ghost-certificate ../gklib/tests/fixtures/blind_rsa_015/production_ghostkey_certificate.pem

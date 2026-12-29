@@ -7,8 +7,8 @@ draft: false
 Thank you for your Ghost Key donation to Freenet! Your support helps us maintain and improve the
 network while preserving your privacy.
 
-Your Ghost Key certificate is being generated. This unique cryptographic token proves your donation
-without revealing your identity. Please wait a moment while we process your information.
+Your browser creates your Ghost Key certificate on this page. This unique cryptographic token proves
+your donation without revealing your identity.
 
 {{< donation-success >}}
 

@@ -545,6 +545,13 @@ mod tests {
             })
         }
 
+        /// Wait until a request to mark the payment arrives.
+        async fn marking(&self) {
+            tokio::time::timeout(Duration::from_secs(30), self.update_arrived.notified())
+                .await
+                .expect("the payment was never marked");
+        }
+
         fn mark(&self) -> Option<String> {
             self.metadata
                 .lock()
@@ -794,12 +801,7 @@ mod tests {
 
         donation.stripe.hold_updates.store(true, SeqCst);
         let request = tokio::spawn(donation.sign(&key));
-        tokio::time::timeout(
-            Duration::from_secs(30),
-            donation.stripe.update_arrived.notified(),
-        )
-        .await
-        .expect("the payment was never marked");
+        donation.stripe.marking().await;
         request.abort();
         assert!(request.await.unwrap_err().is_cancelled());
         donation.stripe.hold_updates.store(false, SeqCst);
@@ -816,6 +818,7 @@ mod tests {
         ));
         donation.sign(&key).await.unwrap();
     }
+
     /// Stripe never answers. The donor must not wait for that for ever, and
     /// can still get the key afterwards.
     #[tokio::test]
@@ -825,7 +828,7 @@ mod tests {
 
         donation.stripe.hold_updates.store(true, SeqCst);
         let request = tokio::spawn(donation.sign(&key));
-        donation.stripe.update_arrived.notified().await;
+        donation.stripe.marking().await;
         tokio::time::pause();
         tokio::time::advance(MARK_TIMEOUT).await;
         tokio::time::resume();

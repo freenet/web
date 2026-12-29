@@ -127,4 +127,5 @@ if [ $fail_count -eq 0 ]; then
     echo -e "${GREEN}All tests passed!${NC}"
 else
     echo -e "${RED}Some tests failed.${NC}"
+    exit 1
 fi

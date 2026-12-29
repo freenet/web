@@ -97,9 +97,12 @@ const wasm = {
   // Only the parts made together, against the same notary, fit together.
   wasm_generate_ghost_key_certificate(notary, signature, secret, publicKey, privateKey) {
     const n = publicKey.split("-")[1];
-    assert.equal(signature, `signed blinded-${n}`);
-    assert.equal(secret, `secret-${n} ${notary}`);
-    assert.equal(privateKey, `private-${n}`);
+    const fits =
+      signature === `signed blinded-${n}` &&
+      secret === `secret-${n} ${notary}` &&
+      privateKey === `private-${n}`;
+    // The real module throws strings too.
+    if (!fits) throw "Error: Unblinding operation failed";
     return { armored_ghost_key_cert: `cert-${n}`, armored_ghost_key_signing_key: privateKey };
   },
 };
@@ -108,7 +111,7 @@ const wasm = {
 async function loadPage(server, { sessionStorage, localStorage = storage(), payment = "pi_1" }) {
   const elements = {};
   const element = (id) =>
-    (elements[id] ??= { style: {}, value: "", textContent: "", addEventListener() {} });
+    (elements[id] ??= { style: {}, value: "", textContent: "", addEventListener() {}, scrollIntoView() {} });
   const context = vm.createContext({
     window: { ghostkeyApiUrl: "https://api.example", addEventListener() {} },
     document: { getElementById: element, addEventListener() {} },
@@ -160,7 +163,7 @@ const tests = {
     server.next = "wrong notary";
     const first = await loadPage(server, { sessionStorage });
     assert.equal(first.key, "");
-    assert.notEqual(first.error, "");
+    assert.match(first.error, /Unblinding operation failed/);
     const second = await loadPage(server, { sessionStorage });
     assert.match(second.key, /^cert-/);
   },
@@ -181,7 +184,7 @@ const tests = {
     localStorage.setItem("notary_certificate_base64", "notary-B");
     server.quoteFails = true;
     const first = await loadPage(server, { sessionStorage, localStorage });
-    assert.match(first.error, /409/);
+    assert.match(first.error, /different notary certificate/);
     assert.doesNotMatch(first.error, /still in this tab/);
 
     server.quoteFails = false;
@@ -194,7 +197,7 @@ const tests = {
     const sessionStorage = storage();
     server.next = "refuse";
     const first = await loadPage(server, { sessionStorage });
-    assert.match(first.error, /409/);
+    assert.match(first.error, /already signed/);
     assert.doesNotMatch(first.error, /still in this tab/);
     const second = await loadPage(server, { sessionStorage });
     assert.match(second.key, /^cert-/);
