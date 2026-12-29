@@ -241,10 +241,11 @@
         <pre><code class="language-bash">curl -fsSL https://freenet.org/install.sh | sh</code></pre>
         <p>This downloads and installs Freenet, sets up a systemd background service, and starts
         your peer automatically.</p>
-        <p>On Linux without systemd (Void, Alpine, Devuan and others), the installer cannot set up a
-        service yet. It installs Freenet, says which init system it found, and prints a short loop
-        to run in a tmux or screen session. The loop keeps your peer running and updating; start it
-        again after a reboot.</p>
+        <p>On Linux without systemd, there is one more step. With runit (Void) or OpenRC (Alpine,
+        Gentoo), the installer prints a command that sets up the service; run it to start your peer.
+        With any other init system (such as Devuan's sysvinit), the installer cannot set up a
+        service yet, and prints a short loop to run in a tmux or screen session instead. The loop
+        keeps your peer running and updating; start it again after a reboot.</p>
         <details class="install-note">
             <summary><strong>What the installer changes</strong></summary>
             <ul>
@@ -254,7 +255,8 @@
                 <li>Sets up a background service so the peer starts without you and can update
                 itself. It is usually a system-wide systemd service when the installer can use root or
                 sudo, and otherwise a user service with lingering enabled, so it keeps running when
-                you are logged out. To skip the service, run
+                you are logged out. Without systemd, the installer leaves this step to you, as described
+                above. To skip the service, run
                 <code>curl -fsSL https://freenet.org/install.sh | FREENET_NO_SERVICE=1 sh</code>. A
                 peer without a service exits when it detects a new release and stays stopped until
                 you start it again, so it does not keep itself updated.</li>

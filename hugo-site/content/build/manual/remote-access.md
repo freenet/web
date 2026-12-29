@@ -93,7 +93,8 @@ Before you choose this method, know that:
   yet, the node exits with an error. The Linux service retries a few times and may
   then stay stopped. Once the overlay is up, run
   `systemctl --user reset-failed freenet` and `systemctl --user start freenet` (with
-  `sudo systemctl` instead of `systemctl --user` for a system-wide install).
+  `sudo systemctl` instead of `systemctl --user` for a system-wide install). For a
+  runit or OpenRC service, run `sudo ~/.local/bin/freenet service restart`.
 
 ### Listen on every interface
 
@@ -116,7 +117,7 @@ FREENET_WS_API_ADDRESS=:: FREENET_ALLOWED_SOURCE_CIDRS=100.64.0.0/10 freenet net
 `::` covers IPv4 as well as IPv6. The older variable names without the `FREENET_`
 prefix are no longer read.
 
-For the Linux service, run `systemctl --user edit freenet` (or
+For a systemd service on Linux, run `systemctl --user edit freenet` (or
 `sudo systemctl edit freenet` for a system-wide install) and add:
 
 ```ini

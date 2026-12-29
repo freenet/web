@@ -53,22 +53,33 @@ If you run into problems, join our [Matrix chat](https://matrix.to/#/#freenet-lo
 for help, or see [Report a Bug or Get Help](/bug/) for where to file a report.
 
 **Invite didn't work?** If River opened but you're not in the room, try restarting Freenet
-(`freenet service restart`), then come back to this page and click the invite button again for a
-fresh invite code. If you see the room but can't send messages, click the **"i"** icon next to the
-room name, click **"Leave Room"**, then get a new invite.
+(`freenet service restart`, or `sudo ~/.local/bin/freenet service restart` for a runit or OpenRC
+service), then come back to this page and click the invite button again for a fresh invite code. If
+you see the room but can't send messages, click the **"i"** icon next to the room name, click
+**"Leave Room"**, then get a new invite.
 
 **Containers & headless servers:** There is an official container image, and it is the easier
 route on a server: see [run Freenet in Docker](/quickstart/docker/). If you are instead running
 the installer inside an existing container or LXC and service installation fails, use the
 system-wide service: `sudo ~/.local/bin/freenet service install --system`
 
-**Linux without systemd:** On systems that do not run systemd, such as Void, Alpine and Devuan,
+**Linux with runit or OpenRC:** On systems that use runit (such as Void) or OpenRC (such as Alpine
+and Gentoo), the installer installs Freenet and then prints one more command for you to run:
+`sudo ~/.local/bin/freenet service install --system` (with `doas` if you have no `sudo`). It sets up
+a service that starts your peer at boot, restarts it if it stops, and keeps it updated. Run both the
+installer and this command from your normal account, not as root. If you already started a peer by
+hand or with a loop, press Ctrl+C in its terminal first, because the service cannot run beside it.
+
+If you ever run `freenet update` yourself, run `sudo ~/.local/bin/freenet service restart`
+afterwards. The peer keeps running the old version until then.
+
+**Linux with another init system:** On systems that use sysvinit (Devuan's default), s6 or dinit,
 the installer installs Freenet but cannot set up a background service yet. It says which init
 system it found and prints a short loop instead. Run that loop in a terminal that stays open, such
 as a tmux or screen session. It restarts your peer after each update, which a plain
 `freenet network` does not do: a peer started by hand exits when a new release is out and stays
 stopped. Start the loop again after a reboot. Do not run it as an init script, because stopping
-that would stop the loop but leave the peer running. Service support for other init systems is
+that would stop the loop but leave the peer running. Service support for these systems is
 tracked in [freenet-core issue 5125](https://github.com/freenet/freenet-core/issues/5125).
 
 **Network requirements:** Freenet uses UDP hole punching for peer-to-peer connections. Most home
