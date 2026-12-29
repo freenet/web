@@ -10,7 +10,6 @@ use ghostkey_lib::util::create_keypair;
 use log::info;
 use rand_core::OsRng;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 /// Canonical on-disk filenames for the notary certificate and signing key.
@@ -70,7 +69,7 @@ pub fn generate_master_key_cmd(output_dir: &Path, ignore_permissions: bool) -> i
         eprintln!("{} to write master signing key: {}", "Failed".red(), e);
         return 1;
     }
-    if let Err(e) = fs::set_permissions(&signing_key_file, fs::Permissions::from_mode(0o600)) {
+    if let Err(e) = restrict_to_owner(&signing_key_file) {
         eprintln!(
             "{} to set permissions on master signing key file: {}",
             "Failed".red(),
@@ -154,8 +153,7 @@ pub fn generate_notary_cmd(
         eprintln!("{} to write notary signing key: {}", "Failed".red(), e);
         return 1;
     }
-    if let Err(e) = fs::set_permissions(&notary_signing_key_file, fs::Permissions::from_mode(0o600))
-    {
+    if let Err(e) = restrict_to_owner(&notary_signing_key_file) {
         eprintln!(
             "{} to set permissions on notary signing key file: {}",
             "Failed".red(),
@@ -332,10 +330,7 @@ pub fn generate_ghost_key_cmd(
         eprintln!("{} to write ghostkey signing key: {}", "Failed".red(), e);
         return 1;
     }
-    if let Err(e) = fs::set_permissions(
-        &ghost_key_signing_key_file,
-        fs::Permissions::from_mode(0o600),
-    ) {
+    if let Err(e) = restrict_to_owner(&ghost_key_signing_key_file) {
         eprintln!(
             "{} to set permissions on ghostkey signing key file: {}",
             "Failed".red(),
@@ -432,10 +427,33 @@ mod resolve_tests {
     }
 }
 
+/// Make a signing key file readable and writable only by its owner.
+#[cfg(unix)]
+fn restrict_to_owner(file_path: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(file_path, fs::Permissions::from_mode(0o600))
+}
+
+/// Windows has no Unix mode bits: a new file inherits the access rules of its
+/// folder. Leave those alone and tell the user, since this is a private key.
+#[cfg(not(unix))]
+fn restrict_to_owner(file_path: &Path) -> std::io::Result<()> {
+    eprintln!(
+        "{}: access to {} was not restricted, because ghostkey can only do that on Unix. \
+         Anyone who can read its folder can read this private key, so keep it in a folder \
+         that only you can read.",
+        "warning".yellow(),
+        file_path.display(),
+    );
+    Ok(())
+}
+
+/// Fail if anyone but the owner can access a signing key file.
+#[cfg(unix)]
 fn require_strict_permissions(file_path: &Path) -> Result<(), GhostkeyError> {
+    use std::os::unix::fs::PermissionsExt;
     let metadata = fs::metadata(file_path).map_err(|e| GhostkeyError::IOError(e.to_string()))?;
-    let permissions = metadata.permissions();
-    let mode = permissions.mode();
+    let mode = metadata.permissions().mode();
 
     if mode & 0o077 != 0 {
         return Err(format!(
@@ -447,6 +465,12 @@ fn require_strict_permissions(file_path: &Path) -> Result<(), GhostkeyError> {
         )
         .into());
     }
+    Ok(())
+}
+
+/// There are no mode bits to check here; `restrict_to_owner` has already warned.
+#[cfg(not(unix))]
+fn require_strict_permissions(_file_path: &Path) -> Result<(), GhostkeyError> {
     Ok(())
 }
 
@@ -546,5 +570,72 @@ pub fn check_notary_keys_cmd(dir: &Path) -> i32 {
         1
     } else {
         0
+    }
+}
+
+#[cfg(test)]
+mod signing_key_file_tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    /// Runs every command that writes a signing key, then signs and verifies a
+    /// message with the result, on every platform.
+    #[test]
+    fn key_generation_writes_usable_signing_keys() {
+        let dir = tempdir().unwrap();
+        let dir = dir.path();
+
+        assert_eq!(generate_master_key_cmd(dir, false), 0);
+        let master_key_file = dir.join("master_signing_key.pem");
+        let master_key = SigningKey::from_file(&master_key_file).unwrap();
+
+        let info = "test".to_string();
+        assert_eq!(generate_notary_cmd(&master_key, &info, dir, false), 0);
+        let notary_key_file = dir.join(NOTARY_SIGNING_KEY_FILENAME);
+        let notary_key = RSASigningKey::from_file(&notary_key_file).unwrap();
+        let notary_cert = NotaryCertificateV1::from_file(&dir.join(NOTARY_CERT_FILENAME)).unwrap();
+
+        assert_eq!(generate_ghost_key_cmd(&notary_cert, &notary_key, dir), 0);
+        let ghost_key_file = dir.join("ghost_key_signing_key.pem");
+        let ghost_key = SigningKey::from_file(&ghost_key_file).unwrap();
+        let ghost_cert =
+            GhostkeyCertificateV1::from_file(&dir.join("ghost_key_certificate.pem")).unwrap();
+
+        let master_verifying_key = Some(master_key.verifying_key());
+        let signed = dir.join("signed.pem");
+        let output = dir.join("message.txt");
+        assert_eq!(
+            sign_message_cmd(ghost_cert, &ghost_key, b"hello", &signed),
+            0
+        );
+        assert_eq!(
+            verify_signed_message_cmd(&signed, &master_verifying_key, Some(&output)),
+            0
+        );
+        assert_eq!(fs::read(&output).unwrap(), b"hello");
+
+        #[cfg(unix)]
+        for file in [&master_key_file, &notary_key_file, &ghost_key_file] {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(file).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600, "{}", file.display());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn strict_permissions_reject_group_or_other_access() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("key.pem");
+        fs::write(&file, b"placeholder").unwrap();
+        for (mode, accepted) in [(0o600, true), (0o640, false), (0o604, false)] {
+            fs::set_permissions(&file, fs::Permissions::from_mode(mode)).unwrap();
+            assert_eq!(
+                require_strict_permissions(&file).is_ok(),
+                accepted,
+                "{mode:o}"
+            );
+        }
     }
 }

@@ -42,6 +42,11 @@ Then, you can build and install the CLI using:
 cargo install ghostkey
 ```
 
+On Windows, install Rust from [rustup.rs](https://rustup.rs/) instead of using the `curl` command.
+The CLI restricts the signing key files it creates to your user account only on Linux and macOS. On
+Windows it prints a warning instead, and the files get the access rules of the folder they are in, so
+keep them in a folder that only you can read.
+
 ## Usage
 
 ```bash
