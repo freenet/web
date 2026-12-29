@@ -25,7 +25,7 @@
      doesn't pay connection setup on click. Same top-level site as the fetch, so
      the warmed connection is actually reused. Prod only; dev API is localhost.
      crossorigin = anonymous, matching the CORS fetch. */}}
-{{ if and (not hugo.IsServer) (in (slice "/try/" "/quickstart/" "/donate/") .RelPermalink) }}
+{{ if and (not hugo.IsServer) (in (slice "/try/" "/quickstart/" "/ghostkey/create/" "/ghostkey/success/") .RelPermalink) }}
 <link rel="preconnect" href="https://gkapi.freenet.org" crossorigin>
 {{ end }}
 <title>{{ if .IsHome }}{{ site.Title }}{{ else }}{{ printf "%s | %s" .Title site.Title }}{{ end }}</title>

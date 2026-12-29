@@ -1,7 +1,9 @@
 // Runs the front page's News script from a built site with a stubbed GitHub
 // API and checks where the newest-release entry links. A release that a news
 // post announces (front matter `release = "<tag>"`) must link to that post on
-// the same site; any other release still links to its GitHub release page.
+// the same site; any other release still links to its GitHub release page. A
+// newer prerelease or draft must not hide the newest full release, and the
+// static news still shows when GitHub answers with an error.
 //
 // Usage: node hugo-site/tests/latest-news-release-link.test.mjs [built-site-dir]
 // (default hugo-site/public, so build the site first)
@@ -34,11 +36,33 @@ for (const m of tag.matchAll(/\sdata-([\w-]+)=(?:"([^"]*)"|'([^']*)'|([^\s>]+))/
   dataset[key] = decode(m[2] ?? m[3] ?? m[4]);
 }
 
+// Answers like GitHub's releases API for a repo with these releases, newest first.
+function github(releases, url) {
+  const { pathname, searchParams } = new URL(url);
+  const answer = (status, body) => ({
+    ok: status === 200,
+    status,
+    json: async () => body,
+  });
+  if (pathname === "/repos/freenet/freenet-core/releases/latest") {
+    const latest = releases.find((r) => !r.draft && !r.prerelease);
+    return latest ? answer(200, latest) : answer(404, { message: "Not Found" });
+  }
+  if (pathname === "/repos/freenet/freenet-core/releases") {
+    return answer(200, releases.slice(0, Number(searchParams.get("per_page") ?? 30)));
+  }
+  throw new Error(`unexpected request ${url}`);
+}
+
 // Resolves with the list the script renders after its GitHub fetch settles.
-function render(release) {
+function render(...releases) {
+  return renderWith({}, ...releases);
+}
+
+function renderWith(overrides, ...releases) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("the News script never rendered")), 5000);
-    const container = { dataset };
+    const container = { dataset: { ...dataset, ...overrides } };
     Object.defineProperty(container, "innerHTML", {
       set: (html) => {
         clearTimeout(timer);
@@ -49,8 +73,9 @@ function render(release) {
       document: {
         getElementById: (id) => (id === "latest-news-container" ? container : null),
       },
-      fetch: async () => ({ json: async () => [release] }),
-      console,
+      fetch: async (url) => github(releases, url),
+      // The script logs the failed fetch that one case below provokes.
+      console: { ...console, error: () => {} },
       Date,
     };
     try {
@@ -112,6 +137,26 @@ check(
   "a release with no announcement post links to GitHub",
   unannounced === "https://github.com/freenet/freenet-core/releases/tag/v99.0.0",
   unannounced,
+);
+
+const prerelease = { ...release("v99.0.0-rc1"), prerelease: true };
+const draft = { ...release("v99.0.0"), draft: true };
+const behindPrerelease = await render(draft, prerelease, release("v98.0.0"));
+check(
+  "a newer prerelease or draft does not hide the newest full release",
+  behindPrerelease.includes("Freenet v98.0.0 Released") && !behindPrerelease.includes("v99.0.0"),
+  behindPrerelease,
+);
+
+// Show every item: a broken release entry sorts last, where the page's own limit
+// would cut it off.
+const noRelease = await renderWith({ limit: "0" });
+check(
+  "static news still shows when GitHub answers with an error",
+  noRelease.includes("/about/news/") &&
+    !noRelease.includes("undefined") &&
+    !noRelease.includes("Invalid Date"),
+  noRelease,
 );
 
 if (failed) process.exit(1);
