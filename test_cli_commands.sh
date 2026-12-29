@@ -97,7 +97,8 @@ expect_failure() {
 
 # Test generate-master-key command
 run_command "generate master key" "cargo run --quiet -- generate-master-key --output-dir $TEST_DIR"
-run_command "generate master key (ignore permissions)" "cargo run --quiet -- generate-master-key --output-dir $TEST_DIR --ignore-permissions"
+run_command "generate master key (ignore permissions)" "cargo run --quiet -- generate-master-key --output-dir $TEST_DIR/ignore-permissions --ignore-permissions"
+expect_failure "generate master key (already exists)" "cargo run --quiet -- generate-master-key --output-dir $TEST_DIR"
 expect_failure "generate master key (invalid directory)" "cargo run --quiet -- generate-master-key --output-dir /nonexistent/directory"
 
 # Test generate-notary command (canonical spelling)
@@ -106,7 +107,7 @@ expect_failure "generate notary key (invalid master key)" "cargo run --quiet -- 
 expect_failure "generate notary key (invalid output directory)" "cargo run --quiet -- generate-notary --master-signing-key $TEST_DIR/master_signing_key.pem --info 'test-notary' --output-dir /nonexistent/directory"
 
 # Test legacy generate-delegate alias (deprecated, should still work)
-run_command "generate delegate key (legacy alias)" "cargo run --quiet -- generate-delegate --master-signing-key $TEST_DIR/master_signing_key.pem --info 'test-delegate' --output-dir $TEST_DIR"
+run_command "generate delegate key (legacy alias)" "cargo run --quiet -- generate-delegate --master-signing-key $TEST_DIR/master_signing_key.pem --info 'test-delegate' --output-dir $TEST_DIR/delegate"
 
 # Test verify-notary command (canonical spelling with --notary-certificate)
 run_command "verify notary key" "cargo run --quiet -- verify-notary --master-verifying-key $TEST_DIR/master_verifying_key.pem --notary-certificate $TEST_DIR/notary_certificate.pem"
