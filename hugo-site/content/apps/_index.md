@@ -55,6 +55,14 @@ without depending on a central forge.
 
 → [github.com/freenet/freenet-git](https://github.com/freenet/freenet-git)
 
+### Open English Translation {#oet}
+
+A new, freely licensed English Bible translation, with a reader that shows its Readers' Version and
+Literal Version side by side. The whole site is static, and is published on Freenet as well as on
+the web. The translation is still a draft.
+
+→ [Open the OET](/open/#3cwLeHuy1HyEgaBL7XWRpB7Cwzrf66f4dKmeUgdnvvF1/) · [openenglishtranslation.bible](https://openenglishtranslation.bible) · [source](https://github.com/Freely-Given-org/OpenEnglishTranslation-website/tree/main/freenet)
+
 ## In development
 
 ### Mail {#mail}
