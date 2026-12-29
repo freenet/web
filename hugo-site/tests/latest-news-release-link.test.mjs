@@ -56,9 +56,13 @@ function github(releases, url) {
 
 // Resolves with the list the script renders after its GitHub fetch settles.
 function render(...releases) {
+  return renderWith({}, ...releases);
+}
+
+function renderWith(overrides, ...releases) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("the News script never rendered")), 5000);
-    const container = { dataset };
+    const container = { dataset: { ...dataset, ...overrides } };
     Object.defineProperty(container, "innerHTML", {
       set: (html) => {
         clearTimeout(timer);
@@ -144,7 +148,9 @@ check(
   behindPrerelease,
 );
 
-const noRelease = await render();
+// Show every item: a broken release entry sorts last, where the page's own limit
+// would cut it off.
+const noRelease = await renderWith({ limit: "0" });
 check(
   "static news still shows when GitHub answers with an error",
   noRelease.includes("/about/news/") &&
