@@ -35,12 +35,13 @@
       <!-- Stripe Elements will be inserted here -->
     </div>
     <div id="payment-message" role="alert" style="color: var(--fn-danger); margin-bottom: 10px;"></div>
-    <button id="submit" class="button is-primary" style="width: 100%; padding: 10px; background-color: var(--color-primary); color: var(--fn-on-accent); border: none; border-radius: 5px;">
+    <button id="submit" disabled class="button is-primary" style="width: 100%; padding: 10px; background-color: var(--color-primary); color: var(--fn-on-accent); border: none; border-radius: 5px;">
       <div class="spinner hidden" id="spinner"></div>
       <span id="button-text">Donate</span>
     </button>
-    <div id="error-message" style="margin-top: 20px; color: var(--fn-danger);"></div>
   </form>
+  <!-- Outside the form, which is hidden when this is shown. -->
+  <div id="error-message" role="alert" style="margin-top: 20px; color: var(--fn-danger);"></div>
 </div>
 
 <script src="https://js.stripe.com/v3/"></script>
@@ -81,21 +82,28 @@
   let stripe;
   let elements;
   let paymentIntentId;
+  // The amount (in cents) that the server and the payment form are known to
+  // agree on, or null while that is uncertain.
+  let syncedAmount = null;
+  let amountSync = null; // the amount change in progress, if any
+  let submitting = false;
+  let messageTimer;
 
   document.addEventListener('DOMContentLoaded', initializeStripe);
 
   async function initializeStripe() {
-    const apiUrl = window.ghostkeyApiUrl;
     try {
       stripe = Stripe(window.stripePublishableKey);
-      await createOrUpdatePaymentIntent();
+      const amount = selectedAmount();
+      const clientSecret = await requestPaymentIntent(amount);
+      syncedAmount = amount;
 
       const appearance = {
         theme: 'stripe',
       };
       elements = stripe.elements({ 
         appearance, 
-        clientSecret: localStorage.getItem('clientSecret'),
+        clientSecret,
         loader: 'auto',
       });
 
@@ -121,33 +129,44 @@
       const paymentElement = elements.create("payment", paymentElementOptions);
       paymentElement.mount("#payment-element");
 
-      // Add event listeners for amount and currency changes
-      document.querySelectorAll('input[name="amount"]').forEach(radio => {
-        radio.addEventListener('change', createOrUpdatePaymentIntent);
-      });
+      amountRadios().forEach(radio => radio.addEventListener('change', onAmountChange));
+      updateControls();
     } catch (error) {
       console.error('Stripe initialization error:', error);
       const messageContainer = document.querySelector('#error-message');
       messageContainer.textContent = '{{ .Get "error-message" }}' || `Error: ${error.message}. Please try again later or contact support.`;
       messageContainer.style.display = 'block';
       document.querySelector('#payment-form').style.display = 'none';
+      return;
     }
+    // Pick up a tier chosen while the form was loading.
+    await onAmountChange();
   }
 
-  async function createOrUpdatePaymentIntent() {
-    const apiUrl = window.ghostkeyApiUrl;
-    const amount = parseInt(document.querySelector('input[name="amount"]:checked').value) * 100;
-    const currency = 'usd';
+  function amountRadios() {
+    return document.querySelectorAll('input[name="amount"]');
+  }
 
+  function selectedAmount() {
+    return parseInt(document.querySelector('input[name="amount"]:checked').value) * 100;
+  }
+
+  // Create the PaymentIntent, or change its amount if it exists. Returns its
+  // client secret and stores the notary certificate quoted for the amount.
+  async function requestPaymentIntent(amount) {
+    // Bounded, so that a hung request does not leave Donate disabled for good.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
     try {
-      const response = await fetch(`${apiUrl}/${paymentIntentId ? 'update-donation' : 'create-donation'}`, {
+      const response = await fetch(`${window.ghostkeyApiUrl}/${paymentIntentId ? 'update-donation' : 'create-donation'}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           amount,
-          currency,
+          currency: 'usd',
           payment_intent_id: paymentIntentId
-        })
+        }),
+        signal: controller.signal
       });
 
       if (!response.ok) {
@@ -161,30 +180,56 @@
 
       // Read the canonical notary field first, fall back to the legacy
       // delegate field for API servers still on ghostkey_lib < 0.2.0.
-      // Tracking removal of the fallback for a future release — see freenet/web#24.
-      const { client_secret: clientSecret, payment_intent_id } = data;
+      // Tracking removal of the fallback for a future release, see freenet/web#24.
       const notaryCertBase64 = data.notary_certificate_base64 || data.delegate_certificate_base64;
+      if (!notaryCertBase64) {
+        throw new Error('The server response did not include a notary certificate.');
+      }
 
-      localStorage.setItem('clientSecret', clientSecret);
       // Write to both keys so already-cached donation-success.js (which
       // only reads the legacy key) still works during the transition.
       localStorage.setItem('notary_certificate_base64', notaryCertBase64);
       localStorage.setItem('delegate_certificate_base64', notaryCertBase64);
-      paymentIntentId = payment_intent_id;
+      paymentIntentId = data.payment_intent_id;
+      return data.client_secret;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
-      console.log('Received data from server:', data);
+  // Make the PaymentIntent match the selected tier. Changes are sent one at a
+  // time, so replies cannot arrive out of order; a tier picked meanwhile is
+  // sent next. Does nothing if the two already match.
+  function syncAmount() {
+    if (!amountSync) {
+      amountSync = (async () => {
+        while (selectedAmount() !== syncedAmount) {
+          const amount = selectedAmount();
+          syncedAmount = null;
+          await requestPaymentIntent(amount);
+          // The client secret stays the same, so the payment form has to be
+          // told to reload the PaymentIntent.
+          const { error } = await elements.fetchUpdates();
+          if (error) {
+            throw new Error(error.message);
+          }
+          syncedAmount = amount;
+        }
+      })().finally(() => {
+        amountSync = null;
+        updateControls();
+      });
+      updateControls();
+    }
+    return amountSync;
+  }
 
-      if (elements) {
-        elements.update({ clientSecret });
-      }
+  async function onAmountChange() {
+    try {
+      await syncAmount();
     } catch (error) {
-      console.error('Stripe initialization error:', error);
-      const messageContainer = document.querySelector('#error-message');
-      messageContainer.textContent = '{{ .Get "error-message" }}' || `Error: ${error.message}. Please try again later or contact support.`;
-      // Display the error message
-      messageContainer.style.display = 'block';
-      // Hide the payment form
-      document.querySelector('#payment-form').style.display = 'none';
+      console.error('Error changing the donation amount:', error);
+      showMessage('We could not change the donation amount. Press Donate to try again.');
     }
   }
 
@@ -193,7 +238,9 @@
 
   async function handleSubmit(event) {
     event.preventDefault();
-    setLoading(true);
+    if (!elements || submitting) return;
+    submitting = true;
+    updateControls();
 
     // Carry `return_to` across the Stripe round trip, so the success page can
     // offer the donor the way back to the app that sent them here. Stripe
@@ -218,45 +265,53 @@
       }
     }
 
-    const { error } = await stripe.confirmPayment({
-      elements,
-      confirmParams: {
-        return_url: `${window.location.origin}/ghostkey/success${returnToParam}`,
-      },
-    });
+    try {
+      // Retries an amount change that failed, so the donor is never charged
+      // for a tier other than the one selected.
+      await syncAmount();
 
-    if (error) {
-      if (error.type === "card_error" || error.type === "validation_error") {
-        showMessage(error.message);
-      } else {
-        showMessage("An unexpected error occurred. Please try again.");
+      // On success Stripe redirects to the success page.
+      const { error } = await stripe.confirmPayment({
+        elements,
+        confirmParams: {
+          return_url: `${window.location.origin}/ghostkey/success${returnToParam}`,
+        },
+      });
+
+      if (error) {
+        if (error.type === "card_error" || error.type === "validation_error") {
+          showMessage(error.message);
+        } else {
+          showMessage("An unexpected error occurred. Please try again.");
+        }
       }
-    } else {
-      // Payment succeeded, Stripe will redirect to the success page
+    } catch (error) {
+      console.error('Error submitting the donation:', error);
+      showMessage("An unexpected error occurred. Please try again.");
+    } finally {
+      submitting = false;
+      updateControls();
     }
-
-    setLoading(false);
   }
 
   function showMessage(messageText) {
     const messageContainer = document.querySelector("#payment-message");
     messageContainer.textContent = messageText;
     messageContainer.style.display = "block";
-    setTimeout(function () {
+    clearTimeout(messageTimer);
+    messageTimer = setTimeout(function () {
       messageContainer.style.display = "none";
       messageContainer.textContent = "";
     }, 4000);
   }
 
-  function setLoading(isLoading) {
-    if (isLoading) {
-      document.querySelector("#submit").disabled = true;
-      document.querySelector("#spinner").classList.remove("hidden");
-      document.querySelector("#button-text").classList.add("hidden");
-    } else {
-      document.querySelector("#submit").disabled = false;
-      document.querySelector("#spinner").classList.add("hidden");
-      document.querySelector("#button-text").classList.remove("hidden");
-    }
+  // Donate is off until the form has loaded and while an amount change or a
+  // payment is in progress. The amount is fixed once a payment has started.
+  function updateControls() {
+    const busy = !elements || submitting || amountSync !== null;
+    document.querySelector("#submit").disabled = busy;
+    document.querySelector("#spinner").classList.toggle("hidden", !busy);
+    document.querySelector("#button-text").classList.toggle("hidden", busy);
+    amountRadios().forEach(radio => { radio.disabled = submitting; });
   }
 </script>

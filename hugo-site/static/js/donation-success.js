@@ -1,7 +1,7 @@
 // WebAssembly module
 let wasmModule;
 
-// Helper function for base64 encoding (only used for random seed)
+// Helper function for base64 encoding (only used by the ?test page)
 function bufferToBase64(buffer) {
     return btoa(String.fromCharCode.apply(null, new Uint8Array(buffer)));
 }
@@ -37,6 +37,29 @@ window.addEventListener('beforeunload', (event) => {
     return '';
   }
 });
+
+// The text of anything thrown. The wasm module throws plain strings, which have
+// no `message`.
+function errorText(error) {
+  return error && error.message ? error.message : String(error);
+}
+
+// Copy the key, reporting whether that worked: true only if the browser said so.
+async function copyKey(textarea) {
+  textarea.select();
+  try {
+    await navigator.clipboard.writeText(textarea.value);
+    return true;
+  } catch (error) {
+    console.warn("Clipboard API unavailable, trying execCommand:", error);
+  }
+  try {
+    return document.execCommand('copy');
+  } catch (error) {
+    console.warn("execCommand copy failed:", error);
+    return false;
+  }
+}
 
 // URL-safe base64 encode a string (for import URLs)
 function urlSafeBase64(str) {
@@ -130,6 +153,9 @@ async function initPage() {
   if (isTestMode) {
     console.log("Test mode detected");
     generateTestCertificate();
+  } else if (urlParams.get('redirect_status') === 'failed') {
+    // Set by Stripe when the bank refused the payment, e.g. at 3-D Secure.
+    showError('Your payment did not go through, so no Ghost Key was created. Please return to the donation page and try again.');
   } else if (paymentIntent) {
     console.log("Payment intent detected:", paymentIntent);
     await generateAndSignCertificate(paymentIntent);
@@ -158,11 +184,12 @@ window.onerror = function(message, source, lineno, colno, error) {
 
 function generateTestCertificate() {
   console.log("Generating test certificate");
-  const publicKey = nacl.randomBytes(32);
-  const privateKey = nacl.randomBytes(64);
-  const unblindedSignature = nacl.randomBytes(64);
+  const pem = (label, length) =>
+    `-----BEGIN ${label}-----\n${bufferToBase64(nacl.randomBytes(length))}\n-----END ${label}-----`;
 
-  displayCertificate(publicKey, privateKey, unblindedSignature);
+  displayCertificate(pem('GHOSTKEY_CERTIFICATE_V1', 64), pem('SIGNING_KEY_V1', 32));
+  document.getElementById('certificate-info').textContent =
+    'Test page: this is random data, not a real Ghost Key.';
 }
 
 // The notary certificate this payment was quoted. It must be the one we blind
@@ -218,6 +245,10 @@ async function generateAndSignCertificate(paymentIntentId) {
         }
       }
 
+    if (!notaryCertificateBase64) {
+      throw new Error('could not load the notary certificate for this payment. Your donation has not been used; please reload the page to try again.');
+    }
+
     // Generate key pair and blind the public key using WebAssembly
     console.log("Generating key pair and blinding public key");
     const seed = crypto.getRandomValues(new Uint8Array(32));
@@ -260,9 +291,15 @@ async function generateAndSignCertificate(paymentIntentId) {
     }
 
     if (!signResponse.ok) {
-      const errorText = await signResponse.text();
-      console.error("Server error when sending blinded public key for signing:", errorText);
-      throw new Error(`Failed to sign certificate: ${signResponse.status} - ${errorText}`);
+      const body = await signResponse.text();
+      console.error("Server error when sending blinded public key for signing:", signResponse.status, body);
+      let reason;
+      try {
+        reason = JSON.parse(body).error;
+      } catch (error) {
+        // Not from the API itself, e.g. a proxy's HTML error page.
+      }
+      throw new Error(reason || `the server replied with status ${signResponse.status}. Please try again later.`);
     }
 
     const signData = await signResponse.json();
@@ -282,15 +319,11 @@ async function generateAndSignCertificate(paymentIntentId) {
       privateKey
     );
 
-    if (ghostkeyCertResult instanceof Error) {
-      throw ghostkeyCertResult;
-    }
-
     console.log("Ghost Key certificate and signing key generated");
     displayCertificate(ghostkeyCertResult.armored_ghost_key_cert, ghostkeyCertResult.armored_ghost_key_signing_key);
   } catch (error) {
     console.error("Error in generateAndSignCertificate:", error);
-    showError('Error generating certificate: ' + error.message);
+    showError('Error generating certificate: ' + errorText(error));
   }
 }
 
@@ -318,9 +351,12 @@ function displayCertificate(armoredCertificate, armoredSigningKey) {
     // Set up copy button
     const copyButton = document.getElementById('copyCombinedKey');
     if (copyButton) {
-      copyButton.addEventListener('click', function() {
-        combinedKeyTextarea.select();
-        document.execCommand('copy');
+      copyButton.addEventListener('click', async function() {
+        if (!(await copyKey(combinedKeyTextarea))) {
+          showError('Could not copy your Ghost Key. Please use Download instead, or select the text in the box and copy it yourself.');
+          return;
+        }
+        clearError();
         copyButton.textContent = 'Copied!';
         setTimeout(() => {
           copyButton.textContent = 'Copy';
@@ -376,7 +412,11 @@ function displayCertificate(armoredCertificate, armoredSigningKey) {
           }
         }
         const importUrl = `http://localhost:7509/v1/contract/web/${contractId}/#import=${certB64}.${skB64}${returnFragment}`;
-        window.open(importUrl, '_blank');
+        if (!window.open(importUrl, '_blank')) {
+          showError('Your browser blocked the import window. Allow pop-ups for this page and try again, or download your Ghost Key instead.');
+          return;
+        }
+        clearError();
         // The vault is cross-origin and cannot report back, so this is
         // optimistic: the key has left this page for somewhere that persists
         // it. The banner still tells them to keep a file, because an import
@@ -393,7 +433,7 @@ function displayCertificate(armoredCertificate, armoredSigningKey) {
     console.log("Certificate and signing key displayed successfully");
   } catch (error) {
     console.error("Error in displayCertificate:", error);
-    showError(`Error displaying Ghost Key certificate and signing key: ${error.message}. Please contact support.`);
+    showError(`Error displaying Ghost Key certificate and signing key: ${errorText(error)}. Please contact support.`);
   }
 }
 
@@ -402,11 +442,26 @@ function displayCertificate(armoredCertificate, armoredSigningKey) {
 // MessagePack library is loaded globally, no need to require it
 
 function showError(message) {
+  // Without a key on screen, the info line still says one is being generated.
+  const section = document.getElementById('certificateSection');
+  const info = document.getElementById('certificate-info');
+  if (info && !(section && section.style.display !== 'none')) {
+    info.style.display = 'none';
+  }
+
   const errorElement = document.getElementById('errorMessage');
   if (errorElement) {
     errorElement.textContent = message;
     errorElement.style.display = 'block';
   } else {
     console.error("Error element not found. Error message:", message);
+  }
+}
+
+function clearError() {
+  const errorElement = document.getElementById('errorMessage');
+  if (errorElement) {
+    errorElement.textContent = '';
+    errorElement.style.display = 'none';
   }
 }
