@@ -79,8 +79,12 @@ ghostkey <subcommand> --help
 2. Sign a message:
 
    ```
-   ghostkey sign-message --ghost-certificate ./ghost-key/ghost_key_certificate.pem --ghost-signing-key ./ghost-key/ghost_key_signing_key.pem --message ./message.txt --output ./signed_message.pem
+   ghostkey sign-message --ghost-certificate ./ghost-key/ghost_key_certificate.pem --ghost-signing-key ./ghost-key/ghost_key_signing_key.pem --message-file ./message.txt --output ./signed_message.pem
    ```
+
+   `--message-file` fails if the file cannot be read. To sign a short text instead, use
+   `--message "Hello, World!"`. If the text given to `--message` is the name of an existing file, that
+   file's contents are signed. The output says which was signed.
 
 3. Verify a signed message:
    ```
