@@ -1,15 +1,25 @@
 use std::collections::HashMap;
+use std::path::Path;
 use std::str::FromStr;
+use std::time::Duration;
 
 use ghostkey_lib::blind_rsa::BlindMessage as BlindedMessage;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use stripe::{Client, PaymentIntent, PaymentIntentStatus};
 
 use ghostkey_lib::armorable::Armorable;
 use ghostkey_lib::notary_certificate::NotaryCertificateV1;
 
-use crate::delegates::{quoted_notary, sign_with_notary_key, Notary, NOTARY_PERIOD_METADATA_KEY};
+use crate::delegates::{
+    notary_dir, quoted_notary_in, sign_with_notary_key, Notary, NOTARY_PERIOD_METADATA_KEY,
+};
 pub use crate::errors::CertificateError;
+
+/// How long to wait for Stripe to mark a payment. The Stripe client has no
+/// timeout of its own, and while we wait the donor cannot retry. Generous,
+/// because Stripe should have finished or given up before we release the claim.
+const MARK_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug, Deserialize)]
 pub struct SignCertificateRequest {
@@ -66,14 +76,24 @@ pub async fn sign_certificate(
     log::info!("STRIPE_SECRET_KEY found");
     let client = Client::new(stripe_secret_key);
 
-    // Take an exclusive claim on this PaymentIntent and hold it for the rest of
-    // the function. The `certificate_signed` check below and the update that
+    sign_certificate_with(client, &notary_dir()?, request).await
+}
+
+/// [`sign_certificate`] once the id is known to be well-formed, against a given
+/// Stripe client and notary directory so tests can supply their own.
+async fn sign_certificate_with(
+    client: Client,
+    notary_dir: &Path,
+    request: SignCertificateRequest,
+) -> Result<SignCertificateResponse, CertificateError> {
+    // Take an exclusive claim on this PaymentIntent and hold it until it is
+    // marked. The `certificate_signed` check below and the update that
     // sets it are two separate Stripe calls with nothing atomic between them,
     // so without this, concurrent requests carrying the same PaymentIntent all
     // observe an unset flag and all go on to sign, minting several Ghost Keys
     // from one donation. See the payment_claim module for why that specific
     // failure matters more than an ordinary double-submit.
-    let _claim = crate::payment_claim::claim(&request.payment_intent_id).await;
+    let claim = crate::payment_claim::claim(&request.payment_intent_id).await;
 
     // Verify payment intent
     let pi = PaymentIntent::retrieve(
@@ -113,21 +133,29 @@ pub async fn sign_certificate(
         }
     }
 
-    // Check if the certificate has already been signed
-    if pi.metadata.get("certificate_signed").is_some() {
-        log::warn!("Certificate already signed for PaymentIntent: {}", pi.id);
-        return Err(CertificateError::CertificateAlreadySigned);
-    }
-
     // Parse the caller-supplied key BEFORE marking the PaymentIntent as spent.
     // A malformed request is the caller's mistake and must not consume the
-    // donation; marking first would leave a donor charged with nothing to show
-    // for it and no way to retry.
+    // donation.
     let blinded_ghostkey =
         BlindedMessage::from_base64(&request.blinded_ghost_key_base64).map_err(|e| {
             log::error!("Error in from_base64: {:?}", e);
             CertificateError::MiscError(e.to_string())
         })?;
+
+    // `certificate_signed` holds the hash of the blinded key the donation was
+    // spent on. Signing that same key again yields the same signature, not a
+    // second Ghost Key, so a donor whose response was lost can ask again. Any
+    // other key is refused, as is every key if the mark predates the hash and
+    // says only "true".
+    let key_hash = hex::encode(Sha256::digest(&blinded_ghostkey.0));
+    let already_marked = match pi.metadata.get("certificate_signed") {
+        None => false,
+        Some(mark) if *mark == key_hash => true,
+        Some(_) => {
+            log::warn!("Certificate already signed for PaymentIntent: {}", pi.id);
+            return Err(CertificateError::CertificateAlreadySigned);
+        }
+    };
 
     let amount_cents = pi.amount as u64;
     let amount_dollars = amount_cents / 100;
@@ -135,7 +163,8 @@ pub async fn sign_certificate(
     // Sign with the pair this donation was quoted from (see
     // NOTARY_PERIOD_METADATA_KEY), not whichever is current now. Loaded before
     // marking the PaymentIntent spent, so a missing key cannot consume it.
-    let notary = quoted_notary(
+    let notary = quoted_notary_in(
+        notary_dir,
         amount_dollars,
         pi.metadata
             .get(NOTARY_PERIOD_METADATA_KEY)
@@ -147,36 +176,55 @@ pub async fn sign_certificate(
     if !client_blinded_against(request.notary_certificate_base64.as_deref(), &notary)? {
         log::error!(
             "PaymentIntent {} was blinded against a different or unstated notary \
-             certificate than it was quoted; refusing before marking it spent",
-            pi.id
+             certificate than it was quoted; refusing (already signed: {})",
+            pi.id,
+            already_marked
         );
-        return Err(CertificateError::NotaryMismatch);
+        // NotaryMismatch tells the success page that the donation is unspent,
+        // so it can discard its key and make another.
+        return Err(if already_marked {
+            CertificateError::CertificateAlreadySigned
+        } else {
+            CertificateError::NotaryMismatch
+        });
     }
 
-    // Mark the payment intent as used for certificate signing
+    // Sign before marking, so a failure to sign leaves the donation unspent.
+    // The signature must not leave this function until the mark is set.
+    let response = sign_payment(&blinded_ghostkey, &notary, amount_cents)?;
+
+    if already_marked {
+        log::info!("Signed the same key again for PaymentIntent {}", pi.id);
+        return Ok(response);
+    }
+
+    // Mark the payment intent as used for certificate signing. In its own task,
+    // which owns the claim: axum drops this future if the client disconnects,
+    // and releasing the claim while Stripe may still be applying the mark would
+    // let another request see the donation unspent and sign a second key. That
+    // can still happen if the update fails here and yet Stripe applies it later.
     let mut metadata = HashMap::new();
-    metadata.insert("certificate_signed".to_string(), "true".to_string());
-    let params = stripe::UpdatePaymentIntent {
-        metadata: Some(metadata),
-        ..Default::default()
-    };
-    PaymentIntent::update(&client, &pi.id, params).await?;
-
-    // Sign the certificate
-    log::info!("Payment intent verified successfully");
-
-    match sign_marked_payment(&blinded_ghostkey, &notary, amount_cents) {
-        Ok(response) => Ok(response),
-        Err(e) => {
-            // The PaymentIntent is marked spent but no certificate came out of
-            // it, so without this the donor is charged and permanently locked
-            // out of retrying. Releasing the mark is safe here specifically
-            // because `_claim` is still held: no concurrent request can slip
-            // into the window where the flag is briefly clear again.
-            release_certificate_mark(&client, &pi.id).await;
-            Err(e)
+    metadata.insert("certificate_signed".to_string(), key_hash);
+    tokio::spawn(async move {
+        let params = stripe::UpdatePaymentIntent {
+            metadata: Some(metadata),
+            ..Default::default()
+        };
+        let update = PaymentIntent::update(&client, &pi.id, params);
+        let marked = tokio::time::timeout(MARK_TIMEOUT, update)
+            .await
+            .unwrap_or(Err(stripe::StripeError::Timeout));
+        drop(claim);
+        if let Err(e) = &marked {
+            // Logged here because the client may be gone.
+            log::error!("Marking PaymentIntent {} as signed failed: {e:?}", pi.id);
         }
-    }
+        marked
+    })
+    .await
+    .map_err(|e| CertificateError::MiscError(format!("marking the payment failed: {e}")))??;
+
+    Ok(response)
 }
 
 /// Whether the client's blinded key can be signed with `notary`, given the
@@ -212,12 +260,8 @@ fn same_notary(client_cert: &str, notary: &Notary) -> Result<bool, CertificateEr
         == der(&notary.certificate.payload.notary_verifying_key)?)
 }
 
-/// Produce the signed certificate for a PaymentIntent that has already been
-/// marked as spent.
-///
-/// Split out so the caller can tell "signing failed" apart from the earlier
-/// validation steps and undo the mark for exactly that case.
-fn sign_marked_payment(
+/// Sign the blinded key and assemble the response.
+fn sign_payment(
     blinded_ghostkey: &BlindedMessage,
     notary: &Notary,
     amount_cents: u64,
@@ -245,40 +289,19 @@ fn sign_marked_payment(
     })
 }
 
-/// Clear `certificate_signed` after a failed signing attempt, so the donation
-/// can be retried.
-///
-/// Stripe deletes a metadata key when it is set to an empty string. A failure
-/// here is logged rather than propagated: the caller is already returning the
-/// original signing error, which is the more useful one to surface, and the
-/// donation is recoverable by hand from the log line.
-async fn release_certificate_mark(client: &Client, pi_id: &stripe::PaymentIntentId) {
-    let mut metadata = HashMap::new();
-    metadata.insert("certificate_signed".to_string(), String::new());
-    let params = stripe::UpdatePaymentIntent {
-        metadata: Some(metadata),
-        ..Default::default()
-    };
-
-    if let Err(e) = PaymentIntent::update(client, pi_id, params).await {
-        log::error!(
-            "Signing failed for PaymentIntent {} AND clearing certificate_signed \
-             failed: {:?}. This donation is now marked spent with no certificate \
-             issued and needs to be cleared by hand before the donor can retry.",
-            pi_id,
-            e
-        );
-    } else {
-        log::warn!(
-            "Signing failed for PaymentIntent {}; cleared certificate_signed so \
-             the donor can retry.",
-            pi_id
-        );
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+    use std::sync::{Arc, Mutex};
+
+    use axum::extract::{Form, State};
+    use axum::http::StatusCode;
+    use axum::routing::get;
+    use axum::{Json, Router};
+    use tokio::sync::Notify;
+
+    use super::*;
+
     /// Strip all whitespace so the pins below survive rustfmt re-wrapping the
     /// lines they match.
     fn squeeze(s: &str) -> String {
@@ -303,14 +326,14 @@ mod tests {
         let source = production_source();
 
         let load_at = source
-            .find(&squeeze("let notary = quoted_notary("))
+            .find(&squeeze("let notary = quoted_notary_in("))
             .expect("sign_certificate no longer loads the quoted notary");
         let check_at = source
-            .find(&squeeze("return Err(CertificateError::NotaryMismatch);"))
+            .find(&squeeze("CertificateError::NotaryMismatch"))
             .expect("sign_certificate no longer refuses a notary mismatch");
         let mark_at = source
             .find(&squeeze(
-                r#"metadata.insert("certificate_signed".to_string(), "true".to_string());"#,
+                r#"metadata.insert("certificate_signed".to_string(), key_hash);"#,
             ))
             .expect("the certificate_signed mark has moved or been renamed");
 
@@ -344,23 +367,16 @@ mod tests {
         );
     }
 
-    /// `let _ = claim(..)` drops the guard immediately and `let _claim = ..`
-    /// holds it to end of scope. The two differ by one character and only the
-    /// second one actually excludes anything, so pin the binding shape.
+    /// The claim must be released only once the mark is set, by the task that
+    /// sets it.
     #[test]
-    fn claim_guard_is_bound_and_not_dropped_immediately() {
+    fn claim_is_held_until_the_payment_is_marked() {
         let source = production_source();
 
-        assert!(
-            source.contains(&squeeze("let _claim = crate::payment_claim::claim(")),
-            "the claim guard must be bound to a named binding that lives to the \
-             end of sign_certificate"
-        );
-        assert!(
-            !source.contains(&squeeze("let _ = crate::payment_claim::claim(")),
-            "`let _ = claim(..)` drops the guard on the spot, so the claim is \
-             released before the flag is even read and the race is fully open"
-        );
+        assert!(source.contains(&squeeze("let claim = crate::payment_claim::claim(")));
+        assert!(source.contains(&squeeze(
+            ".unwrap_or(Err(stripe::StripeError::Timeout)); drop(claim);"
+        )));
     }
 
     /// The id format check has to run before the claim and before the first
@@ -402,7 +418,7 @@ mod tests {
             .expect("sign_certificate no longer checks the retrieved PaymentIntent id");
         let mark_at = source
             .find(&squeeze(
-                r#"metadata.insert("certificate_signed".to_string(), "true".to_string());"#,
+                r#"metadata.insert("certificate_signed".to_string(), key_hash);"#,
             ))
             .expect("the certificate_signed mark has moved or been renamed");
 
@@ -429,19 +445,6 @@ mod tests {
                 "{id:?} was not refused as an invalid payment reference: {result:?}"
             );
         }
-    }
-
-    /// A signing failure after the mark is set must clear it, or the donor is
-    /// charged and permanently unable to retry.
-    #[test]
-    fn failed_signing_releases_the_mark() {
-        let source = production_source();
-
-        assert!(
-            source.contains(&squeeze("release_certificate_mark(&client, &pi.id)")),
-            "signing failures must clear certificate_signed, otherwise a \
-             transient failure burns the donation"
-        );
     }
 
     fn notary(info: &str) -> super::Notary {
@@ -507,5 +510,338 @@ mod tests {
         // New JS states it: accepted exactly when it matches.
         assert!(super::client_blinded_against(Some(&scheduled_b64), &scheduled).unwrap());
         assert!(!super::client_blinded_against(Some(&flat_b64), &scheduled).unwrap());
+    }
+
+    /// A stand-in for Stripe holding one succeeded $1 PaymentIntent.
+    struct FakeStripe {
+        id: String,
+        metadata: Mutex<HashMap<String, String>>,
+        /// Apply metadata updates but answer 500, like a response lost after
+        /// Stripe did the work.
+        fail_updates: AtomicBool,
+        /// Hold each update, unapplied, until `release_update` is notified.
+        hold_updates: AtomicBool,
+        update_arrived: Notify,
+        release_update: Notify,
+        updates: AtomicUsize,
+    }
+
+    impl FakeStripe {
+        fn json(&self) -> serde_json::Value {
+            serde_json::json!({
+                "id": self.id,
+                "object": "payment_intent",
+                "amount": 100,
+                "amount_capturable": 0,
+                "amount_received": 100,
+                "capture_method": "automatic",
+                "confirmation_method": "automatic",
+                "created": 0,
+                "currency": "usd",
+                "livemode": false,
+                "metadata": *self.metadata.lock().unwrap(),
+                "payment_method_types": ["card"],
+                "status": "succeeded",
+            })
+        }
+
+        /// Wait until a request to mark the payment arrives.
+        async fn marking(&self) {
+            tokio::time::timeout(Duration::from_secs(30), self.update_arrived.notified())
+                .await
+                .expect("the payment was never marked");
+        }
+
+        fn mark(&self) -> Option<String> {
+            self.metadata
+                .lock()
+                .unwrap()
+                .get("certificate_signed")
+                .cloned()
+        }
+    }
+
+    async fn retrieve(State(stripe): State<Arc<FakeStripe>>) -> Json<serde_json::Value> {
+        Json(stripe.json())
+    }
+
+    async fn update(
+        State(stripe): State<Arc<FakeStripe>>,
+        Form(form): Form<HashMap<String, String>>,
+    ) -> (StatusCode, Json<serde_json::Value>) {
+        // Detached: Stripe finishes an update whose caller has gone away.
+        tokio::spawn(async move {
+            stripe.updates.fetch_add(1, SeqCst);
+            let hold = stripe.hold_updates.load(SeqCst);
+            stripe.update_arrived.notify_one();
+            if hold {
+                stripe.release_update.notified().await;
+            }
+            for (key, value) in form {
+                let Some(key) = key
+                    .strip_prefix("metadata[")
+                    .and_then(|k| k.strip_suffix(']'))
+                else {
+                    continue;
+                };
+                let mut metadata = stripe.metadata.lock().unwrap();
+                if value.is_empty() {
+                    metadata.remove(key);
+                } else {
+                    metadata.insert(key.to_string(), value);
+                }
+            }
+            if stripe.fail_updates.load(SeqCst) {
+                let error = serde_json::json!({"error": {"type": "api_error"}});
+                return (StatusCode::INTERNAL_SERVER_ERROR, Json(error));
+            }
+            (StatusCode::OK, Json(stripe.json()))
+        })
+        .await
+        .unwrap()
+    }
+
+    /// One paid donation: fake Stripe, plus a notary directory to sign from.
+    struct Donation {
+        stripe: Arc<FakeStripe>,
+        client: Client,
+        notary_dir: tempfile::TempDir,
+        notary: Notary,
+    }
+
+    impl Donation {
+        /// `id` must be unique per test: claims are process-global.
+        async fn paid(id: &str) -> Self {
+            let stripe = Arc::new(FakeStripe {
+                id: id.to_string(),
+                metadata: Mutex::default(),
+                fail_updates: AtomicBool::new(false),
+                hold_updates: AtomicBool::new(false),
+                update_arrived: Notify::new(),
+                release_update: Notify::new(),
+                updates: AtomicUsize::new(0),
+            });
+            let app = Router::new()
+                .route("/v1/payment_intents/:id", get(retrieve).post(update))
+                .with_state(stripe.clone());
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let url = format!("http://{}/", listener.local_addr().unwrap());
+            tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+            let notary = notary("test");
+            let notary_dir = tempfile::tempdir().unwrap();
+            let path = |name: &str| notary_dir.path().join(name);
+            notary
+                .certificate
+                .to_file(&path("notary_certificate_1.pem"))
+                .unwrap();
+            notary
+                .signing_key
+                .to_file(&path("notary_signing_key_1.pem"))
+                .unwrap();
+
+            Self {
+                stripe,
+                client: Client::from_url(url.as_str(), "sk_test"),
+                notary_dir,
+                notary,
+            }
+        }
+
+        /// A new blinded Ghost Key, as the success page makes one.
+        fn blinded_key(&self) -> String {
+            let result = self
+                .notary
+                .certificate
+                .payload
+                .notary_verifying_key
+                .blind(&mut blind_rng(), b"a ghost key")
+                .unwrap();
+            result.blind_message.to_base64().unwrap()
+        }
+
+        fn sign(
+            &self,
+            blinded_key: &str,
+        ) -> impl std::future::Future<Output = Result<SignCertificateResponse, CertificateError>>
+        {
+            self.sign_against(blinded_key, &self.notary)
+        }
+
+        fn sign_against(
+            &self,
+            blinded_key: &str,
+            notary: &Notary,
+        ) -> impl std::future::Future<Output = Result<SignCertificateResponse, CertificateError>>
+        {
+            let request = SignCertificateRequest {
+                payment_intent_id: self.stripe.id.clone(),
+                blinded_ghost_key_base64: blinded_key.to_string(),
+                notary_certificate_base64: Some(notary.certificate.to_base64().unwrap()),
+            };
+            let client = self.client.clone();
+            let dir = self.notary_dir.path().to_path_buf();
+            async move { sign_certificate_with(client, &dir, request).await }
+        }
+    }
+
+    fn blind_rng() -> impl ghostkey_lib::blind_rsa::reexports::rand::CryptoRng {
+        use ghostkey_lib::blind_rsa::reexports::rand::{rngs::StdRng, SeedableRng};
+        StdRng::from_seed(rand::random())
+    }
+
+    /// The response was lost, so the donor sends the same blinded key again and
+    /// gets the same signature. A different key is still refused.
+    #[tokio::test]
+    async fn a_signed_payment_signs_the_same_key_again_but_no_other() {
+        let donation = Donation::paid("pi_sameKeyAgain").await;
+        let key = donation.blinded_key();
+
+        let first = donation.sign(&key).await.unwrap();
+        let again = donation.sign(&key).await.unwrap();
+        assert_eq!(first.blind_signature_base64, again.blind_signature_base64);
+        assert_eq!(
+            donation.stripe.updates.load(SeqCst),
+            1,
+            "signing again must not touch the mark"
+        );
+
+        let other = donation.sign(&donation.blinded_key()).await;
+        assert!(
+            matches!(other, Err(CertificateError::CertificateAlreadySigned)),
+            "one donation signed two keys: {other:?}"
+        );
+        donation.sign(&key).await.unwrap();
+    }
+
+    /// Stripe applied the mark but its answer was an error.
+    #[tokio::test]
+    async fn a_mark_that_applied_but_reported_an_error_can_be_retried() {
+        let donation = Donation::paid("pi_updateError").await;
+        let key = donation.blinded_key();
+
+        donation.stripe.fail_updates.store(true, SeqCst);
+        let failed = donation.sign(&key).await;
+        assert!(matches!(failed, Err(CertificateError::StripeError(_))));
+        assert!(donation.stripe.mark().is_some());
+
+        donation.stripe.fail_updates.store(false, SeqCst);
+        let other = donation.sign(&donation.blinded_key()).await;
+        assert!(matches!(
+            other,
+            Err(CertificateError::CertificateAlreadySigned)
+        ));
+        donation.sign(&key).await.unwrap();
+    }
+
+    /// Payments signed before the mark recorded the key say only "true", so
+    /// there is no telling which key they were spent on.
+    #[tokio::test]
+    async fn a_mark_without_a_key_is_never_signed_again() {
+        let donation = Donation::paid("pi_oldMark").await;
+        donation
+            .stripe
+            .metadata
+            .lock()
+            .unwrap()
+            .insert("certificate_signed".to_string(), "true".to_string());
+
+        let result = donation.sign(&donation.blinded_key()).await;
+        assert!(matches!(
+            result,
+            Err(CertificateError::CertificateAlreadySigned)
+        ));
+    }
+
+    /// A key that cannot be signed (here, longer than the modulus) leaves the
+    /// donation unspent.
+    #[tokio::test]
+    async fn a_failed_signing_leaves_the_mark_alone() {
+        let donation = Donation::paid("pi_unsignable").await;
+        let unsignable = BlindedMessage(vec![0xff; 4096]).to_base64().unwrap();
+
+        assert!(donation.sign(&unsignable).await.is_err());
+        assert_eq!(donation.stripe.updates.load(SeqCst), 0);
+
+        donation.sign(&donation.blinded_key()).await.unwrap();
+        let mark = donation.stripe.mark();
+        assert!(mark.is_some());
+        assert!(donation.sign(&unsignable).await.is_err());
+        assert_eq!(donation.stripe.mark(), mark);
+    }
+
+    /// The success page throws its key away on a notary mismatch, so that
+    /// answer must never be given for a donation already spent on the key.
+    #[tokio::test]
+    async fn notary_mismatch_is_only_reported_for_an_unspent_donation() {
+        let donation = Donation::paid("pi_mismatch").await;
+        let key = donation.blinded_key();
+        let other = notary("other");
+
+        let unspent = donation.sign_against(&key, &other).await;
+        assert!(matches!(unspent, Err(CertificateError::NotaryMismatch)));
+        assert_eq!(donation.stripe.mark(), None);
+
+        donation.sign(&key).await.unwrap();
+        let spent = donation.sign_against(&key, &other).await;
+        assert!(matches!(
+            spent,
+            Err(CertificateError::CertificateAlreadySigned)
+        ));
+    }
+
+    /// axum drops the handler when the client disconnects. If that dropped the
+    /// claim while Stripe was still applying the mark, a second request could
+    /// see the payment unmarked and sign another key, and the late mark would
+    /// then let the first key be signed as well.
+    #[tokio::test]
+    async fn a_disconnect_while_marking_keeps_the_claim_until_the_mark_is_set() {
+        let donation = Donation::paid("pi_disconnect").await;
+        let key = donation.blinded_key();
+
+        donation.stripe.hold_updates.store(true, SeqCst);
+        let request = tokio::spawn(donation.sign(&key));
+        donation.stripe.marking().await;
+        request.abort();
+        assert!(request.await.unwrap_err().is_cancelled());
+        donation.stripe.hold_updates.store(false, SeqCst);
+
+        let mut other = tokio::spawn(donation.sign(&donation.blinded_key()));
+        let early = tokio::time::timeout(Duration::from_millis(500), &mut other).await;
+        assert!(early.is_err(), "signed during another mark: {early:?}");
+
+        donation.stripe.release_update.notify_one();
+        let other = other.await.unwrap();
+        assert!(matches!(
+            other,
+            Err(CertificateError::CertificateAlreadySigned)
+        ));
+        donation.sign(&key).await.unwrap();
+    }
+
+    /// Stripe never answers. The donor must not wait for that for ever, and
+    /// can still get the key afterwards.
+    #[tokio::test]
+    async fn a_mark_that_is_never_answered_times_out() {
+        let donation = Donation::paid("pi_noAnswer").await;
+        let key = donation.blinded_key();
+
+        donation.stripe.hold_updates.store(true, SeqCst);
+        let request = tokio::spawn(donation.sign(&key));
+        donation.stripe.marking().await;
+        tokio::time::pause();
+        tokio::time::advance(MARK_TIMEOUT).await;
+        tokio::time::resume();
+        let result = tokio::time::timeout(Duration::from_secs(30), request)
+            .await
+            .expect("still waiting for Stripe")
+            .unwrap();
+        assert!(matches!(
+            result,
+            Err(CertificateError::StripeError(stripe::StripeError::Timeout))
+        ));
+
+        donation.stripe.hold_updates.store(false, SeqCst);
+        donation.sign(&key).await.unwrap();
     }
 }

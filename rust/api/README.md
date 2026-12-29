@@ -162,6 +162,10 @@ set of tiers.
   spent) if the client says it blinded against a different certificate. A PaymentIntent
   with no `notary_period` (quoted from the flat files, including everything before the
   schedule existed) signs with the flat files.
+- **Signing again**: the `certificate_signed` metadata is the SHA-256 of the blinded key the
+  donation was spent on, and that key alone is signed again on request, so a donor whose
+  connection dropped can reload the success page in the same tab. Any other key gets a 409, as
+  does every key when the value is `true` (payments signed before the hash was recorded).
 
 So a month directory, and the flat files, must never be **deleted or replaced** while a
 donation quoted from it could still be in checkout: that breaks the donation after the

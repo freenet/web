@@ -49,7 +49,7 @@ impl NamingScheme {
 
 /// Resolve the notary directory from env, preferring `NOTARY_DIR` and
 /// falling back to the legacy `DELEGATE_DIR` with a deprecation warning.
-fn notary_dir() -> Result<PathBuf, CertificateError> {
+pub(crate) fn notary_dir() -> Result<PathBuf, CertificateError> {
     if let Ok(dir) = std::env::var("NOTARY_DIR") {
         return Ok(PathBuf::from(dir));
     }
@@ -175,7 +175,7 @@ pub(crate) fn quoted_notary(amount: u64, period: Option<&str>) -> Result<Notary,
     quoted_notary_in(&notary_dir()?, amount, period)
 }
 
-fn quoted_notary_in(
+pub(crate) fn quoted_notary_in(
     dir: &Path,
     amount: u64,
     period: Option<&str>,

@@ -163,47 +163,63 @@ async fn sign_certificate_route(
         }
         Err(e) => {
             error!("Error signing certificate: {:?}", e);
-            match e {
-                CertificateError::PaymentNotSuccessful => {
-                    Err((StatusCode::BAD_REQUEST, Json(ErrorResponse {
-                        error: "Payment not successful. Please check your payment details and try again.".to_string(),
-                        status: StatusCode::BAD_REQUEST.as_u16(),
-                    })))
-                },
-                CertificateError::NotaryMismatch => {
-                    Err((StatusCode::CONFLICT, Json(ErrorResponse {
+            Err(certificate_error_response(e))
+        }
+    }
+}
+
+fn certificate_error_response(e: CertificateError) -> (StatusCode, Json<ErrorResponse>) {
+    match e {
+        CertificateError::PaymentNotSuccessful | CertificateError::PaymentMethodMissing => (
+            StatusCode::BAD_REQUEST,
+            Json(ErrorResponse {
+                error: "Payment not successful. Please check your payment details and try again."
+                    .to_string(),
+                status: StatusCode::BAD_REQUEST.as_u16(),
+            }),
+        ),
+        CertificateError::NotaryMismatch => {
+            // donation-success.js looks for "different notary
+            // certificate" to tell this from CertificateAlreadySigned,
+            // where it must not discard its key.
+            (StatusCode::CONFLICT, Json(ErrorResponse {
                         error: "This page prepared your key against a different notary certificate than your payment was quoted. Reload the page to try again; your donation has not been used.".to_string(),
                         status: StatusCode::CONFLICT.as_u16(),
-                    })))
-                },
-                CertificateError::InvalidPaymentIntentId => {
-                    Err((StatusCode::BAD_REQUEST, Json(ErrorResponse {
-                        error: "Invalid payment reference".to_string(),
-                        status: StatusCode::BAD_REQUEST.as_u16(),
-                    })))
-                },
-                CertificateError::CertificateAlreadySigned => {
-                    Err((StatusCode::CONFLICT, Json(ErrorResponse {
-                        error: "Certificate has already been signed for this payment.".to_string(),
-                        status: StatusCode::CONFLICT.as_u16(),
-                    })))
-                },
-                CertificateError::KeyError(_) => {
-                    // The detail (server paths, metadata values) is logged
-                    // above; the client only needs to know it was ours.
-                    Err((StatusCode::INTERNAL_SERVER_ERROR, Json(ErrorResponse {
-                        error: "The server could not load its signing key. Your donation has not been used; please try again later.".to_string(),
-                        status: StatusCode::INTERNAL_SERVER_ERROR.as_u16(),
-                    })))
-                },
-                _ => {
-                    Err((StatusCode::INTERNAL_SERVER_ERROR, Json(ErrorResponse {
-                        error: "An unexpected error occurred. Please try again later.".to_string(),
-                        status: StatusCode::INTERNAL_SERVER_ERROR.as_u16(),
-                    })))
-                }
-            }
+                    }))
         }
+        CertificateError::InvalidPaymentIntentId => (
+            StatusCode::BAD_REQUEST,
+            Json(ErrorResponse {
+                error: "Invalid payment reference".to_string(),
+                status: StatusCode::BAD_REQUEST.as_u16(),
+            }),
+        ),
+        CertificateError::CertificateAlreadySigned => (
+            StatusCode::CONFLICT,
+            Json(ErrorResponse {
+                error: "Certificate has already been signed for this payment.".to_string(),
+                status: StatusCode::CONFLICT.as_u16(),
+            }),
+        ),
+        CertificateError::KeyError(_) => {
+            // The detail (server paths, metadata values) is logged
+            // above; the client only needs to know it was ours.
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(ErrorResponse {
+                    error: "The server could not load its signing key. Please try again later."
+                        .to_string(),
+                    status: StatusCode::INTERNAL_SERVER_ERROR.as_u16(),
+                }),
+            )
+        }
+        _ => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(ErrorResponse {
+                error: "An unexpected error occurred. Please try again later.".to_string(),
+                status: StatusCode::INTERNAL_SERVER_ERROR.as_u16(),
+            }),
+        ),
     }
 }
 
@@ -1343,6 +1359,33 @@ mod payment_intent_id_route_tests {
                 ),
                 "{id:?}"
             );
+        }
+    }
+
+    /// donation-success.js relies on these: it discards its key on a 409 that
+    /// mentions a different notary certificate, and offers a reload on a 5xx.
+    #[test]
+    fn signing_errors_tell_the_success_page_whether_to_keep_its_key() {
+        let response = |e| {
+            let (status, Json(body)) = certificate_error_response(e);
+            (status, body.error.contains("different notary certificate"))
+        };
+        let conflict = StatusCode::CONFLICT;
+        let server_error = StatusCode::INTERNAL_SERVER_ERROR;
+        assert_eq!(response(CertificateError::NotaryMismatch), (conflict, true));
+        assert_eq!(
+            response(CertificateError::CertificateAlreadySigned),
+            (conflict, false)
+        );
+        assert_eq!(
+            response(CertificateError::PaymentMethodMissing),
+            (StatusCode::BAD_REQUEST, false)
+        );
+        for e in [
+            CertificateError::KeyError(String::new()),
+            CertificateError::StripeError(stripe::StripeError::Timeout),
+        ] {
+            assert_eq!(response(e), (server_error, false));
         }
     }
 

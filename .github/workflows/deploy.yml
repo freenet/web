@@ -222,6 +222,9 @@ jobs:
       - name: Check that the front-page release entry links to its announcement post
         run: node hugo-site/tests/latest-news-release-link.test.mjs
 
+      - name: Check that a dropped connection does not cost a donor their Ghost Key
+        run: node hugo-site/tests/donation-success-retry.test.mjs
+
       - name: Check that a failed invitation can be retried
         run: node hugo-site/tests/river-invite-errors.test.mjs
 
