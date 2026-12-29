@@ -28,18 +28,28 @@ mod tor;
 /// compatibility with existing deployments. See freenet/web#24.
 pub static NOTARY_DIR: &str = "NOTARY_DIR";
 
+/// The token in an HTTP-01 challenge path, if it is a well-formed one. RFC 8555
+/// section 8.3 limits tokens to the base64url alphabet.
+fn challenge_token(path: &str) -> Option<&str> {
+    let token = path.strip_prefix("/.well-known/acme-challenge/")?;
+    let valid = !token.is_empty()
+        && token
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    valid.then_some(token)
+}
+
 async fn serve_http01_challenge(
     challenge_dir: Arc<Mutex<Option<PathBuf>>>,
     uri: axum::http::Uri,
 ) -> impl IntoResponse {
-    let path = uri
-        .path()
-        .trim_start_matches('/')
-        .trim_start_matches(".well-known/acme-challenge/");
+    let Some(token) = challenge_token(uri.path()) else {
+        return (StatusCode::NOT_FOUND, "Challenge not found".to_string());
+    };
     let challenge_dir = challenge_dir.lock().await;
 
     if let Some(dir) = &*challenge_dir {
-        let file_path = dir.join(path);
+        let file_path = dir.join(token);
         if file_path.is_file() {
             match tokio::fs::read_to_string(&file_path).await {
                 Ok(content) => (StatusCode::OK, content),
@@ -49,9 +59,8 @@ async fn serve_http01_challenge(
                 ),
             }
         } else {
-            let error_message =
-                format!("Challenge file not found at path: {}", file_path.display());
-            (StatusCode::NOT_FOUND, error_message)
+            warn!("Challenge file not found at path: {}", file_path.display());
+            (StatusCode::NOT_FOUND, "Challenge not found".to_string())
         }
     } else {
         (
@@ -445,5 +454,74 @@ async fn main() {
         }
     } else {
         main_server.await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn get_challenge(dir: Option<PathBuf>, path: &str) -> (StatusCode, String) {
+        let uri = path.parse().unwrap();
+        let response = serve_http01_challenge(Arc::new(Mutex::new(dir)), uri)
+            .await
+            .into_response();
+        let status = response.status();
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        (status, String::from_utf8(body.to_vec()).unwrap())
+    }
+
+    #[tokio::test]
+    async fn challenge_server_serves_a_token() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("Abc-123_xyz"), "token.thumbprint").unwrap();
+        let dir = Some(root.path().to_path_buf());
+
+        assert_eq!(
+            get_challenge(dir, "/.well-known/acme-challenge/Abc-123_xyz").await,
+            (StatusCode::OK, "token.thumbprint".to_string())
+        );
+        assert_eq!(
+            get_challenge(None, "/.well-known/acme-challenge/Abc-123_xyz")
+                .await
+                .0,
+            StatusCode::NOT_FOUND
+        );
+    }
+
+    #[tokio::test]
+    async fn challenge_server_only_serves_tokens() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("challenges");
+        fs::create_dir_all(dir.join("sub")).unwrap();
+        fs::write(dir.join("token"), "inside").unwrap();
+        fs::write(dir.join("sub/token"), "inside").unwrap();
+        fs::write(dir.join("token.txt"), "inside").unwrap();
+        let other = root.path().join("other");
+        fs::write(&other, "outside").unwrap();
+
+        let prefix = "/.well-known/acme-challenge/";
+        for path in [
+            format!("{prefix}{}", other.display()),
+            format!("{prefix}../other"),
+            format!("{prefix}sub/../../other"),
+            format!("{prefix}sub/token"),
+            format!("{prefix}token.txt"),
+            format!("{prefix}sub"),
+            format!("{prefix}missing"),
+            prefix.to_string(),
+            "/../other".to_string(),
+            "/token".to_string(),
+            "/".to_string(),
+        ] {
+            let (status, body) = get_challenge(Some(dir.clone()), &path).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+            assert!(
+                !body.contains(root.path().to_str().unwrap()),
+                "{path}: response names a local path: {body}"
+            );
+        }
     }
 }
