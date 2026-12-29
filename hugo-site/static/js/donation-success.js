@@ -9,9 +9,8 @@ function bufferToBase64(buffer) {
 // Has the user got their Ghost Key somewhere other than this page?
 //
 // This matters more here than it looks. The key is generated in this browser
-// and the server signs exactly one per payment -- it records the payment as
-// used, so reloading mints a DIFFERENT key that it will refuse to sign. This
-// page is the only copy, and closing it without saving loses a donation that
+// and the server signs exactly one per payment. This tab holds the only copy
+// (see pendingKeyName), and closing it without saving loses a donation that
 // cannot be reissued. Until this was added, nothing told the user that or got
 // in their way.
 let ghostKeySaved = false;
@@ -199,39 +198,97 @@ async function fetchQuotedNotaryCertificate(paymentIntentId) {
   }
 }
 
+// The server signs one blinded key per payment, but will sign that same key
+// again. So the key pair is stored before it is sent, and reused if the page is
+// reloaded: otherwise a response lost on the way here would leave the donor
+// with a spent donation and no Ghost Key. sessionStorage, because the private
+// key should not outlive this tab.
+function pendingKeyName(paymentIntentId) {
+  return `ghostkey_pending_${paymentIntentId}`;
+}
+
+function loadPendingKey(paymentIntentId) {
+  try {
+    return JSON.parse(sessionStorage.getItem(pendingKeyName(paymentIntentId)));
+  } catch (error) {
+    console.warn("Could not read the stored key:", error);
+    return null;
+  }
+}
+
+// Returns whether the key was stored. Browsers can block storage; the page then
+// still works, but a reload cannot recover the key.
+function storePendingKey(paymentIntentId, pendingKey) {
+  try {
+    sessionStorage.setItem(pendingKeyName(paymentIntentId), JSON.stringify(pendingKey));
+    return true;
+  } catch (error) {
+    console.warn("Could not store the key:", error);
+    return false;
+  }
+}
+
+function discardPendingKey(paymentIntentId) {
+  try {
+    sessionStorage.removeItem(pendingKeyName(paymentIntentId));
+  } catch (error) {
+    console.warn("Could not discard the stored key:", error);
+  }
+}
+
+// Generate a key pair and blind its public key with the notary certificate this
+// payment was quoted.
+async function createPendingKey(paymentIntentId) {
+  let notaryCertificateBase64 = await fetchQuotedNotaryCertificate(paymentIntentId);
+  // Fallback: read the canonical notary key first, then the legacy
+  // delegate key for sessions opened before the rename. We write the
+  // canonical key on migration so future reads are clean, but we do
+  // NOT delete the legacy key for one release in case an old cached
+  // tab reads it. Removal tracked for a future release in freenet/web#24.
+  if (!notaryCertificateBase64) {
+    notaryCertificateBase64 = localStorage.getItem('notary_certificate_base64');
+  }
+  if (!notaryCertificateBase64) {
+    notaryCertificateBase64 = localStorage.getItem('delegate_certificate_base64');
+    if (notaryCertificateBase64) {
+      localStorage.setItem('notary_certificate_base64', notaryCertificateBase64);
+    }
+  }
+
+  // Generate key pair and blind the public key using WebAssembly
+  console.log("Generating key pair and blinding public key");
+  const seed = crypto.getRandomValues(new Uint8Array(32));
+  const result = wasmModule.wasm_generate_keypair_and_blind(notaryCertificateBase64, seed);
+  
+  if (typeof result === 'string') {
+    throw new Error(result); // This is an error message
+  }
+  console.log("Key pair generated and public key blinded");
+
+  return {
+    notaryCertificateBase64,
+    publicKey: result.ec_verifying_key,
+    privateKey: result.ec_signing_key,
+    blindingSecret: result.blinding_secret,
+    blindedPublicKey: result.blinded_signing_key
+  };
+}
+
 async function generateAndSignCertificate(paymentIntentId) {
   console.log("Starting generateAndSignCertificate");
+  // Added to errors that a reload can recover from.
+  let reloadAdvice = '';
   try {
-      let notaryCertificateBase64 = await fetchQuotedNotaryCertificate(paymentIntentId);
-      // Fallback: read the canonical notary key first, then the legacy
-      // delegate key for sessions opened before the rename. We write the
-      // canonical key on migration so future reads are clean, but we do
-      // NOT delete the legacy key for one release in case an old cached
-      // tab reads it. Removal tracked for a future release in freenet/web#24.
-      if (!notaryCertificateBase64) {
-        notaryCertificateBase64 = localStorage.getItem('notary_certificate_base64');
-      }
-      if (!notaryCertificateBase64) {
-        notaryCertificateBase64 = localStorage.getItem('delegate_certificate_base64');
-        if (notaryCertificateBase64) {
-          localStorage.setItem('notary_certificate_base64', notaryCertificateBase64);
-        }
-      }
-
-    // Generate key pair and blind the public key using WebAssembly
-    console.log("Generating key pair and blinding public key");
-    const seed = crypto.getRandomValues(new Uint8Array(32));
-    const result = wasmModule.wasm_generate_keypair_and_blind(notaryCertificateBase64, seed);
-    
-    if (typeof result === 'string') {
-      throw new Error(result); // This is an error message
+    let pendingKey = loadPendingKey(paymentIntentId);
+    let stored = pendingKey !== null;
+    if (!pendingKey) {
+      pendingKey = await createPendingKey(paymentIntentId);
+      stored = storePendingKey(paymentIntentId, pendingKey);
     }
-
-    const publicKey = result.ec_verifying_key;
-    const privateKey = result.ec_signing_key;
-    const blindingSecret = result.blinding_secret;
-    const blindedPublicKey = result.blinded_signing_key;
-    console.log("Key pair generated and public key blinded");
+    if (stored) {
+      reloadAdvice = ' Your key is still in this tab. Do not close it; reload this page to try again.';
+    }
+    const { notaryCertificateBase64, publicKey, privateKey, blindingSecret, blindedPublicKey } = pendingKey;
 
     // Now send the blinded public key to the server for signing
     console.log("Sending blinded public key for signing");
@@ -256,16 +313,27 @@ async function generateAndSignCertificate(paymentIntentId) {
       });
     } catch (error) {
       console.error("Network error when sending blinded public key for signing:", error);
-      throw new Error(`Network error: ${error.message}`);
+      throw new Error(`Network error: ${error.message}.${reloadAdvice}`);
     }
 
     if (!signResponse.ok) {
       const errorText = await signResponse.text();
       console.error("Server error when sending blinded public key for signing:", errorText);
-      throw new Error(`Failed to sign certificate: ${signResponse.status} - ${errorText}`);
+      if (signResponse.status === 412) {
+        // The key was blinded against the wrong notary certificate, and the
+        // donation is unspent. Only a new key can be signed.
+        discardPendingKey(paymentIntentId);
+      }
+      const advice = signResponse.status >= 500 ? reloadAdvice : '';
+      throw new Error(`Failed to sign certificate: ${signResponse.status} - ${errorText}${advice}`);
     }
 
-    const signData = await signResponse.json();
+    let signData;
+    try {
+      signData = await signResponse.json();
+    } catch (error) {
+      throw new Error(`Network error: ${error.message}.${reloadAdvice}`);
+    }
     console.log("Received signed blinded public key");
 
     if (!signData.blind_signature_base64) {

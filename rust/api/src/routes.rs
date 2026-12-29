@@ -171,9 +171,11 @@ async fn sign_certificate_route(
                     })))
                 },
                 CertificateError::NotaryMismatch => {
-                    Err((StatusCode::CONFLICT, Json(ErrorResponse {
+                    // Not 409: the success page discards its key on this
+                    // status, and must keep it on CertificateAlreadySigned.
+                    Err((StatusCode::PRECONDITION_FAILED, Json(ErrorResponse {
                         error: "This page prepared your key against a different notary certificate than your payment was quoted. Reload the page to try again; your donation has not been used.".to_string(),
-                        status: StatusCode::CONFLICT.as_u16(),
+                        status: StatusCode::PRECONDITION_FAILED.as_u16(),
                     })))
                 },
                 CertificateError::InvalidPaymentIntentId => {
