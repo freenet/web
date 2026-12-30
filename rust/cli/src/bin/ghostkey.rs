@@ -51,7 +51,10 @@ fn warn_on_legacy_argv() {
     let legacy_tokens = [LEGACY_CMD_GENERATE_DELEGATE, LEGACY_CMD_VERIFY_DELEGATE];
     let legacy_flags = ["--delegate-certificate", "--delegate-dir"];
 
-    let args: Vec<String> = std::env::args().collect();
+    // Not `args()`: it panics if an argument, such as a file name, is not valid UTF-8.
+    let args: Vec<String> = std::env::args_os()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
     let mut warned = false;
     for arg in args.iter().skip(1) {
         if legacy_tokens.contains(&arg.as_str()) {

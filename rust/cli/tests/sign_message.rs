@@ -1,13 +1,14 @@
 //! `ghostkey sign-message` must never leave the user unsure whether it signed a file's contents or
 //! the text on the command line. A mistyped path once produced a valid signature over the path.
 
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use tempfile::TempDir;
 
 /// Runs the CLI in `dir`, so tests can use relative paths as a user would.
-fn ghostkey(dir: &Path, args: &[&str]) -> Output {
+fn ghostkey(dir: &Path, args: &[impl AsRef<OsStr>]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_ghostkey"))
         .current_dir(dir)
         .args(args)
@@ -67,8 +68,8 @@ impl Fixture {
         fixture
     }
 
-    fn sign(&self, message_args: &[&str]) -> Output {
-        let mut args = vec![
+    fn sign(&self, message_args: &[impl AsRef<OsStr>]) -> Output {
+        let mut args: Vec<&OsStr> = [
             "sign-message",
             "--ghost-certificate",
             "ghost/ghost_key_certificate.pem",
@@ -76,8 +77,10 @@ impl Fixture {
             "ghost/ghost_key_signing_key.pem",
             "--output",
             "signed.pem",
-        ];
-        args.extend(message_args);
+        ]
+        .map(OsStr::new)
+        .to_vec();
+        args.extend(message_args.iter().map(AsRef::as_ref));
         ghostkey(self.0.path(), &args)
     }
 
@@ -112,6 +115,19 @@ fn message_file_signs_the_contents() {
         "{stdout}"
     );
     assert_eq!(fixture.signed_message(), Fixture::CONTENTS);
+}
+
+/// Linux only: macOS does not allow such a file name.
+#[cfg(target_os = "linux")]
+#[test]
+fn message_file_name_need_not_be_utf8() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let fixture = Fixture::new();
+    let name = OsStr::from_bytes(b"ok\xff");
+    fs::write(fixture.0.path().join(name), "odd name").unwrap();
+    ok(fixture.sign(&[OsStr::new("--message-file"), name]));
+    assert_eq!(fixture.signed_message(), b"odd name");
 }
 
 #[test]
