@@ -25,7 +25,8 @@ Give the base path (``/v1/contract/web/<key>``) to check the copy of the site th
 is published on Freenet. Every link to the copy itself has to start with it, since
 anything else at that address belongs to the Freenet node, and a link to freenet.org
 is then a link to another site. Images, scripts, stylesheets and frames of other sites
-are refused, because a Freenet peer blocks them. What a script loads is not seen here.
+are refused, because a Freenet peer blocks them. What a script or a
+stylesheet loads is not seen here.
 """
 
 import os

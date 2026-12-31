@@ -85,6 +85,16 @@ try {
   const cards = readFileSync(join(copy, talks), "utf8");
   check(/class="?talk-card-play\b/.test(cards), "Freenet copy has no video cards");
   check(!cards.includes("i.ytimg.com"), "Freenet copy loads thumbnails from YouTube");
+
+  // The chart scripts run as soon as they load and need d3 by then.
+  const charts = "build/manual/further-reading/small-world-networks/index.html";
+  for (const [name, dir] of Object.entries({ "freenet.org": site, "Freenet copy": copy })) {
+    const html = readFileSync(join(dir, charts), "utf8");
+    const d3 = html.search(/<script src="?[^"\s>]*\/js\/d3\.v7\.min\.js/);
+    const chart = html.search(/<script src="?[^"\s>]*\/js\/small-world-/);
+    check(chart >= 0, `${name}: no chart script on /${charts}`);
+    check(d3 >= 0 && d3 < chart, `${name}: /${charts} does not load d3 before its charts`);
+  }
 } finally {
   rmSync(out, { recursive: true, force: true });
 }
