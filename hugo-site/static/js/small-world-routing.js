@@ -8,20 +8,6 @@ const SWR_BLUE = (window.matchMedia && window.matchMedia('(prefers-color-scheme:
     : { base: '#30586B', emph: '#173442', rgb: '48, 88, 107', text: '#173442',
         path: 'rgba(53, 99, 71, 0.8)', pathRim: '#356347' };
 
-// Wait for D3.js to be available
-function waitForD3() {
-    return new Promise((resolve) => {
-        if (typeof d3 !== 'undefined') {
-            resolve();
-        } else {
-            const script = document.createElement('script');
-            script.src = "https://d3js.org/d3.v7.min.js";
-            script.onload = () => resolve();
-            document.head.appendChild(script);
-        }
-    });
-}
-
 // Initialize visualization
 async function initVisualization() {
     console.log('Starting visualization initialization');
@@ -33,10 +19,6 @@ async function initVisualization() {
     }
 
     try {
-        console.log('Waiting for D3...');
-        await waitForD3();
-        console.log('D3 loaded successfully');
-        
         // Get canvas element
         const canvas = document.getElementById('networkCanvas2');
         if (!canvas) {

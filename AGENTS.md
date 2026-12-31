@@ -36,7 +36,7 @@ sh scripts/test-uninstall-docs.sh  # uninstall docs keep data deletion behind it
 node hugo-site/tests/try-invite-host.test.mjs  # /try/ opens River on web.freenet.org
 node hugo-site/tests/ghostkey-donation-form.test.mjs  # donation form errors, tier changes, lost payment replies
 node hugo-site/tests/ghostkey-success.test.mjs  # key is marked saved only when it was; failures are explained
-node hugo-site/tests/freenet-copy-invite.test.mjs  # the copy on Freenet links to freenet.org for invitations
+node hugo-site/tests/freenet-copy.test.mjs  # the copy on Freenet links out for invitations and videos
 node hugo-site/tests/latest-news-release-link.test.mjs  # front-page release entry links to its announcement (needs hugo-site/public)
 node hugo-site/tests/donation-success-retry.test.mjs  # a dropped connection does not cost a donor their Ghost Key
 node hugo-site/tests/river-invite-errors.test.mjs  # invite button: errors can be retried, Copy has a fallback

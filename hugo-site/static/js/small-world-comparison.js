@@ -7,21 +7,7 @@ const SWC_BLUE = (window.matchMedia && window.matchMedia('(prefers-color-scheme:
     ? { base: '#A9C6D0', emph: '#E5C184', rgb: '169, 198, 208', text: '#E7EFEE' }
     : { base: '#30586B', emph: '#805719', rgb: '48, 88, 107', text: '#173442' };
 
-// Wait for D3.js to be available
-function waitForD3() {
-    return new Promise((resolve) => {
-        if (typeof d3 !== 'undefined') {
-            resolve();
-        } else {
-            const script = document.createElement('script');
-            script.src = "https://d3js.org/d3.v7.min.js";
-            script.onload = () => resolve();
-            document.head.appendChild(script);
-        }
-    });
-}
-
-waitForD3().then(() => {
+(() => {
     const numNodes = 400;
     const maxHops = 30;
     let isPlaying = false;
@@ -478,4 +464,4 @@ waitForD3().then(() => {
     initializeNetworks();
     drawNetwork(swCtx, smallWorldNetwork);
     drawNetwork(rnCtx, randomNetwork);
-});
+})();

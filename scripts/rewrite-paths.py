@@ -76,8 +76,10 @@ def rewrite_html(content, base):
         return replace
 
     def rewrite_tag(m):
+        # A <link> loads its href, so only these two can lead to another site.
+        is_link = re.match(r"<(?:a|area)\s", m.group(0), re.IGNORECASE) is not None
         tag = LINK_ATTR.sub(
-            with_value(lambda attr, url: rewrite_url(url, base, attr.group(1) == "href=")), m.group(0)
+            with_value(lambda _attr, url: rewrite_url(url, base, is_link)), m.group(0)
         )
         return SRCSET_ATTR.sub(with_value(lambda _attr, srcset: rewrite_srcset(srcset, base)), tag)
 
@@ -160,10 +162,12 @@ def self_test():
         ("<a href=/ghostkey-news/>", "<a href=BASE/ghostkey-news/>"),
         # So do links to the slides of a talk.
         ("<a href=/presentations/a-talk/>", "<a href=https://freenet.org/presentations/a-talk/>"),
-        # An image or script cannot: a Freenet peer blocks those of other sites.
+        # An image, script or stylesheet cannot: a Freenet peer blocks those of other sites.
         # check-links.py then reports it as missing.
         ("<img src=/ghostkey/a.png>", "<img src=BASE/ghostkey/a.png>"),
         ('<img srcset="/ghostkey/a.png 2x">', '<img srcset="BASE/ghostkey/a.png 2x">'),
+        ("<link rel=stylesheet href=/ghostkey/a.css>", "<link rel=stylesheet href=BASE/ghostkey/a.css>"),
+        ("<AREA href=/ghostkey/>", "<AREA href=https://freenet.org/ghostkey/>"),
     ]
     failed = 0
     for source, expected in cases:

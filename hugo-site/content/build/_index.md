@@ -50,8 +50,9 @@ the `references/` files it names are in a `references/` folder next to it.
 
 ## Developer Tools
 
-[![GitHub](https://img.shields.io/badge/GitHub-freenet--core-blue?logo=github)](https://github.com/freenet/freenet-core)
-[![Crates.io](https://img.shields.io/badge/Crates.io-freenet-orange?logo=rust)](https://crates.io/crates/freenet)
+*   **[freenet-core](https://github.com/freenet/freenet-core)**: The source code of Freenet itself, on GitHub.
+
+*   **[freenet on crates.io](https://crates.io/crates/freenet)**: The published Rust crate.
 
 *   **[freenet-scaffold](https://github.com/freenet/freenet-scaffold)**: A Rust utility crate that simplifies the development of Freenet contracts by providing tools to implement efficient, mergeable state synchronization.
 

@@ -30,8 +30,8 @@
    baseURL - including the Freenet contract build, which serves the site from
    /v1/contract/web/<key>/. A root-absolute url(/fonts/...) 404s there: the
    preload in head.html uses relURL and gets prefixed, but nothing rewrites
-   url() inside CSS (scripts/rewrite-paths.py walks only .html and matches only
-   href/src/srcset). With font-display: optional a 404 is not a slow font, it
+   url() inside CSS (scripts/rewrite-paths.py walks only .html, sitemap.xml and
+   feed.xml). With font-display: optional a 404 is not a slow font, it
    is PERMANENT system-ui, so this had to be right before merge.
 
    (The faces were Outfit and Source Sans 3 when this was written; they are

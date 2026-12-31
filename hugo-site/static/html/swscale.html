@@ -4,9 +4,18 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Small World Network Visualization</title>
-    <script src="https://d3js.org/d3.v7.min.js"></script>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma/css/bulma.min.css">
+    <script src="/js/d3.v7.min.js"></script>
     <style>
+        body {
+            margin: 0;
+            padding: 3rem 1.5rem;
+            font-family: Arial, sans-serif;
+        }
+        .box {
+            padding: 1.25rem;
+            border-radius: 6px;
+            box-shadow: 0 0 8px rgba(0, 0, 0, 0.15);
+        }
         canvas {
             border: 1px solid black;
         }
@@ -24,7 +33,7 @@
         }
     </style>
 </head>
-<body class="section">
+<body>
     <div class="container">
         <div class="container" style="display: flex; flex-direction: row;">
             <div>

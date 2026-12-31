@@ -24,7 +24,9 @@ Every page listed in sitemap.xml has to exist too.
 Give the base path (``/v1/contract/web/<key>``) to check the copy of the site that
 is published on Freenet. Every link to the copy itself has to start with it, since
 anything else at that address belongs to the Freenet node, and a link to freenet.org
-is then a link to another site.
+is then a link to another site. Images, scripts, stylesheets and frames of other sites
+are refused, because a Freenet peer blocks them. What a script or a
+stylesheet loads is not seen here.
 """
 
 import os
@@ -60,6 +62,18 @@ REFERENCE_ATTRS = {
     "video": ("poster", "src"),
 }
 
+# The kinds of <link> whose target the browser fetches. The rest (canonical,
+# alternate, ...) only name an address.
+LOADED_LINK_RELS = {
+    "apple-touch-icon",
+    "icon",
+    "manifest",
+    "modulepreload",
+    "prefetch",
+    "preload",
+    "stylesheet",
+}
+
 # "top" always scrolls to the top of the document, with or without a matching
 # element. https://html.spec.whatwg.org/multipage/browsing-the-web.html#scrolling-to-a-fragment
 ALWAYS_VALID_FRAGMENTS = {"top"}
@@ -72,6 +86,10 @@ FRAGMENT_IS_DATA_PAGES = {"/open/index.html"}
 MAX_REDIRECTS = 5
 
 OUTSIDE_BASE = "does not start with the base path"
+BLOCKED_BY_PEER = "loaded from another site, which a Freenet peer blocks"
+
+# A reference that names a host, unlike data:, blob: and the like.
+OTHER_SITE_RE = re.compile(r"\s*(?:https?:)?//", re.IGNORECASE)
 
 # <meta http-equiv=refresh content="0; url=..."> — only meaningful in <head>,
 # which is where Hugo puts it for an alias page.
@@ -98,6 +116,7 @@ class PageParser(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.ids = set()
         self.references = []
+        self.loaded = set()  # the references the browser fetches to show the page
         self.redirect_to = None
         self._in_head = False
 
@@ -130,6 +149,7 @@ class PageParser(HTMLParser):
             if match:
                 self.redirect_to = match.group(1)
 
+        first_reference = len(self.references)
         for attr in REFERENCE_ATTRS.get(tag, ()):
             value = attrs.get(attr)
             if not value:
@@ -145,6 +165,12 @@ class PageParser(HTMLParser):
                         self.references.append(candidate[0])
             else:
                 self.references.append(value)
+        if tag == "link":
+            loads = not LOADED_LINK_RELS.isdisjoint((attrs.get("rel") or "").lower().split())
+        else:
+            loads = tag not in ("a", "area")
+        if loads:
+            self.loaded.update(self.references[first_reference:])
 
     def handle_endtag(self, tag):
         if tag.lower() == "head":
@@ -297,6 +323,8 @@ def check(root, base=""):
         for reference in page.references:
             target = locate(reference, source_key, hosts, base)
             if target is None:
+                if base and reference in page.loaded and OTHER_SITE_RE.match(reference):
+                    broken.append((source_key, reference, BLOCKED_BY_PEER))
                 continue
             path, fragment = target
             if path is None:
@@ -413,6 +441,7 @@ def self_test():
             <a href="/about/#6FzSeAUKcqJrveKyU8RJgGKc5jRB1Z2juvxXtwTA4Em9/">BAD: only /open is exempt</a>
             <a href="/%2e%2e/%2e%2e/etc/hostname">BAD: must not escape the output tree</a>
             <img srcset="data:image/png;base64,iVBORw0KGgo= 1x">
+            <img src="https://example.com/a.png">
             <a href="https://sitemap-host.example/nope/">BAD: host taken from sitemap.xml</a>
             """,
         )
@@ -553,8 +582,18 @@ def self_test():
             <img src="BASE/slides/missing.svg?v=3">
             <a href="/about/">BAD: belongs to the node, not to the copy</a>
             <a href="BASE-2/about/">BAD: another contract</a>
+            <img src="https://img.example/bad.png">
+            <img srcset="BASE/logo.png 1x, //img.example/bad-2x.png 2x">
+            <iframe src="https://video.example/bad"></iframe>
+            <script src="HTTPS://js.example/bad.js"></script>
+            <script src="https://freenet.org/bad.js"></script>
+            <link rel="preload Stylesheet" href="https://css.example/bad.css">
+            <link rel="canonical" href="https://freenet.org/">
+            <link rel="alternate" href="https://freenet.org/feed.xml">
+            <img src="data:image/png;base64,iVBORw0KGgo=">
             """.replace("BASE", base),
         )
+        write("freenet-copy/logo.png", "PNG")
         write("freenet-copy/about/index.html", '<h2 id="team">Team</h2>')
         refresh = '<head><meta http-equiv="refresh" content="0; url=%s"></head>'
         write("freenet-copy/alias/index.html", refresh % (base + "/about/"))
@@ -576,6 +615,12 @@ def self_test():
                 (base + "/ghostkey/", "not a page of this site"),
                 ("/faq/", "not a page of this site"),
                 ("https://freenet.org/", "not a page of this site"),
+                ("https://img.example/bad.png", BLOCKED_BY_PEER),
+                ("//img.example/bad-2x.png", BLOCKED_BY_PEER),
+                ("https://video.example/bad", BLOCKED_BY_PEER),
+                ("HTTPS://js.example/bad.js", BLOCKED_BY_PEER),
+                ("https://freenet.org/bad.js", BLOCKED_BY_PEER),
+                ("https://css.example/bad.css", BLOCKED_BY_PEER),
             ]
         )
         if copy_found != copy_expected:
