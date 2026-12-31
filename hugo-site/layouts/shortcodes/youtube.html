@@ -1,1 +1,9 @@
-<iframe width="560" height="315" src="https://www.youtube.com/embed/{{ .Get "id" }}" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+{{- /* Some ids in the content carry a "?si=..." suffix. */ -}}
+{{- $id := index (split (.Get "id") "?") 0 -}}
+{{- /* A Freenet peer blocks frames from other sites, so the copy of this site
+       published on Freenet (`cargo make build-freenet`) links to the video. */ -}}
+{{- if hasPrefix site.BaseURL "/v1/contract/web/" -}}
+<p><a href="https://www.youtube.com/watch?v={{ $id }}" target="_blank" rel="noopener">Watch the video on YouTube</a></p>
+{{- else -}}
+<iframe width="560" height="315" src="https://www.youtube.com/embed/{{ $id }}" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+{{- end }}

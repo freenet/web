@@ -1,12 +1,13 @@
 // Builds the site twice, for freenet.org and for the copy published on Freenet,
-// and checks how each offers the River invitation. A page served by a Freenet
-// peer may only connect to that peer, so the Freenet copy must link to
-// freenet.org instead of showing a button that cannot work.
+// and checks how each offers what needs another site. A page served by a Freenet
+// peer may only load from and connect to that peer, so the Freenet copy must link
+// to freenet.org for a River invitation and to YouTube for a video, instead of
+// showing a button that cannot work or a blank player.
 //
-// Usage: node hugo-site/tests/freenet-copy-invite.test.mjs  (needs hugo and python3)
+// Usage: node hugo-site/tests/freenet-copy.test.mjs  (needs hugo and python3)
 
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,7 +21,7 @@ const baseURL = makefile
   ?.replace("${CONTRACT_KEY}", "E4m5WbaC4cdbpDjL82WfYUnrM9iMnfaaN8Tsn7UHPMjZ");
 if (!baseURL) throw new Error("no hugo --baseURL for the Freenet copy in Makefile.toml");
 
-const out = mkdtempSync(join(tmpdir(), "freenet-copy-invite-"));
+const out = mkdtempSync(join(tmpdir(), "freenet-copy-"));
 let failures = 0;
 const check = (ok, message) => {
   if (ok) return;
@@ -59,8 +60,33 @@ try {
     // The page runs in the peer's iframe, where freenet.org would not load.
     check(!link || /target="?_blank\b/.test(link), `that link on /${page}/ opens in the iframe`);
   }
+
+  // Every post with a video. Some ids in the content carry a "?si=..." suffix.
+  const news = join(repo, "hugo-site/content/about/news");
+  let videos = 0;
+  for (const file of readdirSync(news)) {
+    const id = readFileSync(join(news, file), "utf8").match(/{{< youtube id="([\w-]+)/)?.[1];
+    if (!id) continue;
+    videos++;
+    const page = `about/news/${file.replace(/\.md$/, "")}`;
+    const onSite = readFileSync(join(site, page, "index.html"), "utf8");
+    check(onSite.includes(`https://www.youtube.com/embed/${id}`), `/${page}/ has no player`);
+    const onCopy = readFileSync(join(copy, page, "index.html"), "utf8");
+    const link = [...onCopy.matchAll(/<a\s[^>]*>/g)]
+      .map((m) => m[0])
+      .find((a) => new RegExp(`href="?https://www\\.youtube\\.com/watch\\?v=${id}["\\s>]`).test(a));
+    check(link, `Freenet copy of /${page}/ does not link to its video`);
+    check(!link || /target="?_blank\b/.test(link), `that link on /${page}/ opens in the iframe`);
+  }
+  check(videos > 0, "no news post with a video found");
+
+  const talks = "about/video-talks/index.html";
+  check(/<img[^>]*i\.ytimg\.com/.test(readFileSync(join(site, talks), "utf8")), "no thumbnails");
+  const cards = readFileSync(join(copy, talks), "utf8");
+  check(/class="?talk-card-play\b/.test(cards), "Freenet copy has no video cards");
+  check(!cards.includes("i.ytimg.com"), "Freenet copy loads thumbnails from YouTube");
 } finally {
   rmSync(out, { recursive: true, force: true });
 }
 if (failures) process.exit(1);
-console.log("ok: invitations on freenet.org and on the Freenet copy");
+console.log("ok: invitations and videos on freenet.org and on the Freenet copy");
