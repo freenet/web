@@ -71,18 +71,19 @@ impl BanWave {
         bans.retain(|ban| *ban <= now);
         bans.sort_unstable();
         let (start, end) = last_wave(&bans).unwrap_or_default();
-        // Before any file is touched: a full disk must not keep invites open.
-        self.ends_at.store(end, Ordering::Relaxed);
-        if end <= now {
+        // Kept in memory as well, so that a disk fault neither keeps invites open
+        // nor announces the same wave on every check.
+        let known_end = self.ends_at.swap(end, Ordering::Relaxed);
+        if end <= now && known_end <= now {
             return Ok(());
         }
-        let known_end = read_end(&self.ends_path);
-        if start >= known_end {
+        if end <= now {
+            info!("The bans were lifted: invites are back to normal");
+        } else if start >= known_end {
             warn!("New accounts are being banned in quick succession: tightening invites");
             fs::write(&self.started_path, format!("{start}\n"))?;
         }
         if end != known_end {
-            info!("Invites stay tightened for {} more seconds", end - now);
             fs::write(&self.ends_path, format!("{end}\n"))?;
         }
         Ok(())
@@ -188,6 +189,31 @@ mod tests {
         assert!(wave.is_active());
         wave.update(vec![], now).unwrap();
         assert!(!wave.is_active());
+    }
+
+    #[test]
+    fn a_wave_after_lifted_bans_is_announced() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Utc::now().timestamp() as u64;
+        let wave = BanWave::new(dir.path());
+        wave.update(vec![now - 60; 5], now).unwrap();
+        assert!(announced(dir.path()));
+        wave.update(vec![], now).unwrap();
+        let wave = BanWave::new(dir.path());
+        assert!(!wave.is_active(), "a restart must not bring it back");
+        wave.update(vec![now; 5], now).unwrap();
+        assert!(announced(dir.path()));
+    }
+
+    #[test]
+    fn an_end_that_cannot_be_saved_does_not_repeat_the_announcement() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("ban_wave_ends.txt")).unwrap();
+        let wave = BanWave::new(dir.path());
+        wave.update(vec![T; 5], T).unwrap_err();
+        assert!(announced(dir.path()));
+        wave.update(vec![T; 5], T + 60).unwrap();
+        assert!(!announced(dir.path()));
     }
 
     #[test]

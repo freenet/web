@@ -166,11 +166,12 @@ the invite blocklist` every minute.
 
 ## Ban waves
 
-When 5 accounts less than a day old are banned within 10 minutes, gkapi raises the proof of
-work to at least 22 bits and issues at most 30 invites an hour, counting those of the past
-hour. This ends an hour after the last ban of such an account, or within a minute if the bans
-are lifted. Only bans that count for the blocklist count here, and only accounts that gkapi
-invited, since tightening its invites does not slow down accounts invited by members.
+When 5 accounts invited less than a day before are banned within 10 minutes, gkapi raises the
+proof of work to at least 22 bits and issues at most 30 invites an hour, counting those of the
+past hour (with a ceiling of 0, those since the wave began). This ends an hour after the last
+ban of such an account, or within a minute if the bans are lifted. Only bans that count for the
+blocklist count here, and only accounts that gkapi invited, since tightening its invites does
+not slow down accounts invited by members.
 
 The journal shows `tightening invites` when a wave starts. gkapi then writes
 `/var/lib/gkapi/ban_wave_started.txt`, and a systemd path unit sees that and emails Ian, because

@@ -512,7 +512,6 @@ mod tests {
         assert!(bucket.try_acquire(), "released slot must be reusable");
     }
 
-    /// A limit of 0 is the runtime off-switch: nothing is ever refused.
     #[test]
     fn a_ban_wave_lowers_the_limit_and_tells_when_a_slot_frees_up() {
         let dir = tempfile::tempdir().unwrap();
@@ -536,6 +535,7 @@ mod tests {
         assert_eq!(low.limit(), 3);
     }
 
+    /// A limit of 0 is the runtime off-switch: nothing is ever refused.
     #[test]
     fn aggregate_bucket_zero_limit_disables_the_ceiling() {
         let bucket = AggregateBucket::new(0, 60);
