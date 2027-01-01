@@ -189,33 +189,27 @@ this need for trust by distributing control, ensuring the sovereignty of each us
 
 # Does Freenet have decentralized domain names or DNS? {#does-freenet-have-decentralized-domain-names-or-dns}
 
-Freenet does not have a built-in decentralized domain name registry, and this is mostly on purpose.
-Domain names do three different jobs: identification, human-readable naming, and discovery. We prefer
-to address these separately.
+Freenet doesn't have a built-in domain name registry. This is a deliberate design decision.
 
-- **Identification:** Freenet identifies content and applications by contract hashes, which are
-  content-addressed keys. They're fully decentralized and cryptographically verifiable, but not
-  human-friendly.
+The appeal of domain names is that they're easy to remember and communicate to other people.
+Unfortunately, these same properties make desirable names a scarce resource, creating opportunities
+for squatting and speculation. Decentralizing the registry doesn't solve this problem.
 
-- **Human-readable naming:** This is the problem captured by
-  [Zooko's triangle](https://en.wikipedia.org/wiki/Zooko%27s_triangle): a name can be at most two of
-  human-meaningful, secure, and decentralized. DNS gets memorability by being centralized. Freenet
-  prefers local, personal naming instead: memorable nicknames each user keeps for the identities
-  they care about, like the contacts list on your phone (a "petname" system). Because the names are
-  personal rather than global, there's no central registry to control and no race to squat every
-  good name.
+Freenet addresses several of the needs served by domain names separately:
 
-- **Discovery:** "Find the thing I want" is really a search problem, not a naming one, and search
-  and recommendation handle it better than a global namespace can. That's what we're building with
-  [Atlas](https://github.com/freenet/atlas), a decentralized discovery layer.
+- **Identification:** Every application and contract has a globally unique, cryptographically
+  verifiable identifier.
+- **Memorability:** People can assign their own memorable names to things they care about, much like
+  contacts in a phone. Since these names are personal, there's no competition for them.
+- **Discovery:** We're developing [Atlas](https://github.com/freenet/atlas), a decentralized search
+  and recommendation system to help people find applications and content.
 
-Freenet also supports [conventional DNS domains](/build/manual/custom-domains/) for web apps.
-A domain owner can publish a DNS TXT record pointing to a Freenet contract and use a compatible
-web proxy to serve the app over HTTPS. This is an optional convenience: the underlying app remains
-accessible through its contract identifier without relying on that domain.
+These approaches involve trade-offs. In particular, personal names aren't as easy to communicate to
+strangers as domain names.
 
-Alternative naming systems can also be built on Freenet as services, without making a particular
-registry a requirement of the core protocol.
+Developers are free to build alternative naming systems on Freenet, each with its own approach to
+allocating names and resolving disputes, without requiring everyone on the network to adopt the same
+system.
 
 # Who is behind Freenet? {#who-is-behind-freenet}
 
