@@ -139,18 +139,19 @@ again.
 
 An address is refused invites once two accounts it requested invites for have been banned
 from the room, by the moderation bot or by hand. gkapi reads the room's bans with `riverctl`
-(`RIVERCTL`, default `/usr/local/bin/riverctl`) from the local Freenet node once a minute. It
-counts only bans made by the room owner, by the account gkapi invites as, or by a moderator
-either has deputized, because any member can store a ban of someone else. Bans up to 2027-01-01 11:30 CT are counted, but only a later one can add an
-address. Entries never expire, which matters for addresses that many people share.
+(`RIVERCTL`, default `/usr/local/bin/riverctl`) from the local Freenet node once a minute.
+It counts only bans made by the room owner, by the account gkapi invites as, or by a
+moderator either has deputized, because any member can store a ban of someone else. Bans up
+to 2027-01-01 11:30 CT are counted, but only a later one can add an address. Entries never
+expire, which matters for addresses that many people share.
 
 **To block or unblock an address, edit `/var/lib/gkapi/invite_blocklist.txt`** (for example
 with `sudo nano`). It holds one address per line, and `#` starts a comment. An IPv6 address
 covers its whole /64; write the address alone, since a range such as `/64` or `/24` is not
-accepted. The next request uses the new list, with
-no restart. An address you remove stays off until another of its accounts is banned. To clear
-the list, empty the file rather than deleting it: gkapi creates it at startup so that it can
-add to it, and a file created by root could not be added to.
+accepted. The next request uses the new list, with no restart. An address you remove stays off
+until another of its accounts is banned. To clear the list, empty the file rather than deleting
+it: gkapi creates it at startup so that it can add to it, and a file created by root could not
+be added to.
 
 Two more files there feed the list. `invite_members.txt` records the address each invite went
 to, and `banned_invites.txt` the banned accounts already counted. Keep both: the room drops
@@ -163,12 +164,19 @@ same command again after that restart, for invites issued in between (repeated l
 harm):
 
 ```bash
-sudo journalctl -u gkapi -o cat --no-pager \
-  | sed -nE 's/^\[[^] ]+ INFO *\] Generated invite for IP: ([0-9a-fA-F.:]+) member_id=([A-Z2-7]{8})$/\2 \1/p' \
+sudo journalctl _SYSTEMD_UNIT=gkapi.service -o json --no-pager | jq -rn '
+  foreach inputs as $entry ({};
+    {rest_of_split_line: .split, split: ($entry._LINE_BREAK != null), text: $entry.MESSAGE};
+    select(.rest_of_split_line | not) | .text | strings
+    | capture("\\A\\[[^] ]+ INFO *\\] Generated invite for IP: (?<ip>[0-9a-fA-F.:]+) member_id=(?<id>[A-Z2-7]{8})\\z")
+    | "\(.id) \(.ip)")' \
   | sudo -u gkapi tee -a /var/lib/gkapi/invite_members.txt | wc -l
 ```
 
-Keep the pattern anchored at both ends: other endpoints log text that callers send.
+Do not simplify the filter: other endpoints log text that callers send, so a loose match lets
+them forge records. That is why it matches whole messages only, and skips what follows a split:
+journald cuts a line longer than 48 KiB into several messages, and a caller can choose where a
+later one starts.
 
 Within a minute of the restart `banned_invites.txt` should exist. The journal repeats
 `Could not read the room's bans` or `Could not update the invite blocklist` every minute while

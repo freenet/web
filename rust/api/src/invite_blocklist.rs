@@ -422,6 +422,19 @@ mod tests {
         assert!(!list.is_blocked(ip("203.0.113.1")));
     }
 
+    /// River reports a moderator's ban this way once nobody holds the banned
+    /// account's record any more.
+    #[test]
+    fn moderators_undetermined_bans_count() {
+        let (_dir, list) = setup();
+        let mut bans = vec![ban("A1", NEW), ban("A2", NEW)];
+        for ban in &mut bans {
+            ban.enforcement = "undetermined".to_string();
+        }
+        apply(&list, bans).unwrap();
+        assert!(list.is_blocked(ip("203.0.113.1")));
+    }
+
     #[test]
     fn moderators_are_the_owner_the_inviter_and_their_deputies() {
         let member = |id: &str, deputies: &[&str]| Member {
