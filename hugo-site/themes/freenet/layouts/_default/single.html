@@ -2,7 +2,8 @@
 <div class="container is-prose">
   <h1 class="title">{{ .Title }}</h1>
 
-  {{ if eq .Section "news" }}
+  {{/* News lives under about/news, so .Section is "about". */}}
+  {{ if eq .CurrentSection.RelPermalink "/about/news/" }}
     <div class="news-meta">
       {{ $dateMachine := .Date | time.Format "2006-01-02T15:04:05-07:00" }}
       {{ $dateHuman := .Date | time.Format ":date_long" }}
@@ -31,7 +32,8 @@
         <h2 class="title is-5">
           <a href="{{ .RelPermalink }}" style="color: var(--fn-text);">{{ .LinkTitle }}</a>
         </h2>
-        {{ if eq .Section "news" }}
+        {{/* News lives under about/news, so .Section is "about". */}}
+  {{ if eq .CurrentSection.RelPermalink "/about/news/" }}
           <p class="date">{{ .Date.Format "2 January, 2006" }}</p>
         {{ end }}
         <div class="content">
