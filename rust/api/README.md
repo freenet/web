@@ -146,10 +146,15 @@ to 2027-01-01 11:30 CT are counted, but only a later one can add an address.
 
 The whole subnet (an IPv4 /24 or an IPv6 /48) is refused for 48 hours once 3 different
 addresses in it have banned accounts, because one person can move between the addresses of a
-VPN or a hosting company. Several bans from one address do not count towards the 3. Counts are
-kept, so after that every further ban in the subnet refuses it until 48 hours after that ban.
-Bans counted by a build without subnet blocking count too: the first check after the upgrade
-refuses their subnets for 48 hours. A blocked subnet also refuses everyone else who uses it.
+VPN or a hosting company. Several bans from one address do not count towards the 3, and an
+IPv6 /64 is one address here. The bans can be any time apart and are never forgotten, so after
+that every further ban in the subnet refuses it until 48 hours after that ban. Bans counted by
+a build without subnet blocking count too: the first check after the upgrade refuses their
+subnets for 48 hours.
+
+A blocked subnet also refuses everyone else who uses it. To see whom an entry has refused,
+search the journal for `blocked by 192.0.2.0/24`. Lifting a ban in the room does not lift the
+block it caused, so take the entry off the list as well.
 
 Entries for single addresses never expire, which matters for addresses that many people share.
 
