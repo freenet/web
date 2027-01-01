@@ -142,19 +142,28 @@ from the room, by the moderation bot or by hand. gkapi reads the room's bans wit
 (`RIVERCTL`, default `/usr/local/bin/riverctl`) from the local Freenet node once a minute.
 It counts only bans made by the room owner, by the account gkapi invites as, or by a
 moderator either has deputized, because any member can store a ban of someone else. Bans up
-to 2027-01-01 11:30 CT are counted, but only a later one can add an address. Entries never
-expire, which matters for addresses that many people share.
+to 2027-01-01 11:30 CT are counted, but only a later one can add an address.
 
-**To block or unblock an address, edit `/var/lib/gkapi/invite_blocklist.txt`** (for example
-with `sudo nano`). It holds one address per line, and `#` starts a comment. An IPv6 address
-covers its whole /64; write the address alone, since a range such as `/64` or `/24` is not
-accepted. The next request uses the new list, with no restart. An address you remove stays off
-until another of its accounts is banned. To clear the list, empty the file rather than deleting
+The whole subnet (an IPv4 /24 or an IPv6 /48) is refused once 3 different addresses in it have
+banned accounts, because one person can move between the addresses of a VPN or a hosting
+company. Several bans from one address do not count towards this. Bans of any date do,
+including those counted by a build without subnet blocking: the first check after the upgrade
+acts on them. A blocked subnet also refuses everyone else who uses it.
+
+Entries never expire, which matters for addresses and subnets that many people share.
+
+**To block or unblock an address or a range, edit `/var/lib/gkapi/invite_blocklist.txt`** (for example
+with `sudo nano`). It holds one address or CIDR range (such as `198.51.100.0/24`) per line, and
+`#` starts a comment. An IPv6 address without a prefix length covers its whole /64. The next
+request uses the new list, with no restart. An address or subnet you remove stays off until
+another of its accounts is banned. An address cannot be let through while a range that covers
+it is listed. To clear the list, empty the file rather than deleting
 it: gkapi creates it at startup so that it can add to it, and a file created by root could not
 be added to.
 
 Two more files there feed the list. `invite_members.txt` records the address each invite went
-to and when, and `banned_invites.txt` the banned accounts already counted. Keep both: the room drops
+to and when, and `banned_invites.txt` the banned accounts already counted, with a `subnet` line for each
+subnet already acted on. Keep both: the room drops
 old bans and the journal drops old invites, so neither can be rebuilt. All three hold IP
 addresses, so keep their contents out of this repository, issues and the room.
 
@@ -163,6 +172,9 @@ those accounts are not counted.
 
 While the check fails, the journal repeats `Could not read the room's bans` or `Could not update
 the invite blocklist` every minute.
+
+A build without subnet blocking logs each range in the list as `not an IP address` and does not
+block it, so rolling back to one lifts every subnet block.
 
 ## Ban waves
 

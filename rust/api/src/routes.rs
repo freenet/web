@@ -1266,6 +1266,13 @@ mod invite_handler_tests {
         );
         assert_eq!(state.global_bucket.current(), 0);
         assert_eq!(request(&state, "203.0.113.2").await, StatusCode::OK);
+
+        std::fs::write(dir.path().join("invite_blocklist.txt"), "203.0.113.0/24\n").unwrap();
+        assert_eq!(
+            challenge(&state, "203.0.113.3").await.unwrap_err(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(request(&state, "203.0.114.3").await, StatusCode::OK);
     }
 
     #[tokio::test]

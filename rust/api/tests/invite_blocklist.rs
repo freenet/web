@@ -37,6 +37,12 @@ fn bans_reported_by_riverctl_block_an_address() {
         ));
     }
     std::fs::write(dir.join("invite_members.txt"), members).unwrap();
+    // Bans counted by a build that did not block subnets.
+    std::fs::write(
+        dir.join("banned_invites.txt"),
+        "OLD1 192.0.2.1\nOLD2 192.0.2.2\nOLD3 192.0.2.3\n",
+    )
+    .unwrap();
     let riverctl = dir.join("riverctl.sh");
     std::fs::write(
         &riverctl,
@@ -81,7 +87,11 @@ END
 
     // banned_invites.txt is written last.
     let deadline = Instant::now() + Duration::from_secs(30);
-    while !dir.join("banned_invites.txt").exists() && Instant::now() < deadline {
+    while !std::fs::read_to_string(dir.join("banned_invites.txt"))
+        .unwrap()
+        .contains("AAAAAAAA")
+        && Instant::now() < deadline
+    {
         std::thread::sleep(Duration::from_millis(20));
     }
     child.kill().unwrap();
@@ -90,7 +100,9 @@ END
     let blocklist = std::fs::read_to_string(dir.join("invite_blocklist.txt")).unwrap_or_default();
     assert_eq!(
         blocklist,
-        "203.0.113.1 # banned accounts: AAAAAAAA BBBBBBBB\n"
+        "203.0.113.1 # banned accounts: AAAAAAAA BBBBBBBB\n\
+         192.0.2.0/24 # banned accounts: OLD1 OLD2 OLD3\n\
+         198.51.100.0/24 # banned accounts: NEW1 NEW2 NEW3 NEW4 NEW5\n"
     );
     assert!(dir.join("ban_wave_started.txt").exists());
 }
