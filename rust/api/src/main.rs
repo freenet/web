@@ -17,6 +17,7 @@ mod delegates;
 mod errors;
 mod handle_sign_cert;
 mod invite;
+mod invite_blocklist;
 mod invite_pow;
 mod payment_claim;
 mod rate_limit;
@@ -315,6 +316,14 @@ async fn main() {
                 .help("Path to the cached Tor exit-node list (refreshed hourly)"),
         )
         .arg(
+            Arg::new("riverctl")
+                .long("riverctl")
+                .value_name("FILE")
+                .env("RIVERCTL")
+                .default_value("/usr/local/bin/riverctl")
+                .help("riverctl binary used to read the room's bans"),
+        )
+        .arg(
             Arg::new("global-invites-per-hour")
                 .long("global-invites-per-hour")
                 .value_name("N")
@@ -385,6 +394,11 @@ async fn main() {
         // Keep the Tor exit list current. Invite issuance fails closed while
         // the list is unavailable so Tor blocking cannot silently degrade.
         tor::spawn_refresher(Arc::clone(&state.tor_exits));
+        invite_blocklist::spawn_ban_watcher(
+            Arc::clone(&state.blocklist),
+            PathBuf::from(matches.get_one::<String>("riverctl").unwrap()),
+            bs58::encode(state.room_owner_vk.as_bytes()).into_string(),
+        );
         app = app.merge(routes::get_invite_routes(state));
     } else {
         warn!("River room invite endpoint not configured. Set ROOM_SIGNING_KEY_FILE and ROOM_OWNER_VK to enable.");

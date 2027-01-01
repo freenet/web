@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
-use std::path::PathBuf;
+use std::path::{Path as FsPath, PathBuf};
 use std::str::FromStr;
 use std::sync::Arc;
 
@@ -23,6 +23,7 @@ use crate::handle_sign_cert::{
     sign_certificate, CertificateError, SignCertificateRequest, SignCertificateResponse,
 };
 use crate::invite;
+use crate::invite_blocklist::InviteBlocklist;
 use crate::invite_pow::{PowChallenge, PowChallengeResponse, PowError, PowManager};
 use crate::payment_claim::is_payment_intent_id;
 use crate::rate_limit::{
@@ -42,6 +43,8 @@ pub struct InviteState {
     /// Membership test for "is this IP a Tor exit". An empty list makes the
     /// invite endpoint fail closed until the first refresh succeeds.
     pub tor_exits: Arc<TorExitList>,
+    /// Addresses refused because accounts they got invites for were banned.
+    pub blocklist: Arc<InviteBlocklist>,
     pub room_owner_vk: VerifyingKey,
     pub inviter_signing_key: SigningKey,
     pub room_name: String,
@@ -59,6 +62,9 @@ impl InviteState {
         inviter_signing_key: SigningKey,
         room_name: String,
     ) -> Self {
+        // The blocklist's files live beside the rate-limit file.
+        let state_dir = rate_limit_file.parent().unwrap_or(FsPath::new(""));
+        let blocklist = Arc::new(InviteBlocklist::new(state_dir));
         let rate_limiter = Arc::new(
             RateLimiter::new(rate_limit_file, 24)
                 .with_max_per_window(invites_per_ip_per_day.unwrap_or(MAX_INVITES_PER_WINDOW)),
@@ -103,6 +109,7 @@ impl InviteState {
             )),
             pow: Arc::new(PowManager::new(pow_base_difficulty)),
             tor_exits,
+            blocklist,
             room_owner_vk,
             inviter_signing_key,
             room_name,
@@ -647,6 +654,14 @@ fn check_invite_network(
             None,
         ));
     }
+    if state.blocklist.is_blocked(client_ip) {
+        warn!("Invite request refused from blocked IP: {}", client_ip);
+        return Err(invite_error(
+            StatusCode::FORBIDDEN,
+            "Invitations are not available from this network.",
+            None,
+        ));
+    }
     Ok(())
 }
 
@@ -778,6 +793,10 @@ async fn create_room_invite(
                 "Generated invite for IP: {} member_id={}",
                 client_ip, created.member_id
             );
+            // The log line above still links the two, so the invite stands.
+            if let Err(e) = state.blocklist.record_invite(&created.member_id, client_ip) {
+                error!("Could not record the invite for ban counting: {e}");
+            }
             Ok(Json(CreateInviteResponse {
                 invite_code: created.code,
                 room_name: state.room_name.clone(),
@@ -949,6 +968,7 @@ mod invite_handler_tests {
             global_bucket: Arc::new(AggregateBucket::new(ceiling, 60)),
             pow: Arc::new(PowManager::new(4)),
             tor_exits: Arc::new(TorExitList::new(Some(cache))),
+            blocklist: Arc::new(InviteBlocklist::new(dir.path())),
             room_owner_vk: signing_key.verifying_key(),
             inviter_signing_key: signing_key,
             room_name: "Test Room".to_string(),
@@ -1154,6 +1174,37 @@ mod invite_handler_tests {
             StatusCode::FORBIDDEN
         );
         assert_eq!(state.global_bucket.current(), 0);
+    }
+
+    #[tokio::test]
+    async fn blocked_address_gets_neither_challenge_nor_invite() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = state_with(&dir, &["185.220.101.1"], 100);
+        let proof = solve(challenge(&state, "203.0.113.1").await.unwrap());
+        std::fs::write(dir.path().join("invite_blocklist.txt"), "203.0.113.1\n").unwrap();
+
+        assert_eq!(
+            request_with(&state, "203.0.113.1", proof).await,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            challenge(&state, "203.0.113.1").await.unwrap_err(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(state.global_bucket.current(), 0);
+        assert_eq!(request(&state, "203.0.113.2").await, StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn issued_invite_is_recorded_for_ban_counting() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = state_with(&dir, &["185.220.101.1"], 100);
+        assert_eq!(request(&state, "2001:db8:1:2::5").await, StatusCode::OK);
+
+        let recorded = std::fs::read_to_string(dir.path().join("invite_members.txt")).unwrap();
+        let (member_id, address) = recorded.trim_end().split_once(' ').unwrap();
+        assert_eq!(member_id.len(), 8);
+        assert_eq!(address, "2001:db8:1:2::");
     }
 
     #[tokio::test]

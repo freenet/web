@@ -133,6 +133,40 @@ anyone.
 To undo a temporary raise, delete or restore the line, do the same two commands and verify
 again.
 
+## Invite blocklist
+
+An address is refused invites once two accounts it requested invites for have been banned
+from the room, by the moderation bot or by hand. gkapi reads the room's bans with `riverctl`
+(`RIVERCTL`, default `/usr/local/bin/riverctl`) from the local Freenet node once a minute. It
+counts only bans that River reports as `enforcing`, because any member can store a ban that
+has no effect. Bans up to 2027-01-01 11:30 CT are counted, but only a later one can add an
+address. Entries never expire, which matters for addresses that many people share.
+
+**To block or unblock an address, edit `/var/lib/gkapi/invite_blocklist.txt`** (for example
+with `sudo nano`). It holds one address per line, and `#` starts a comment. An IPv6 address
+covers its whole /64; other ranges are not supported. The next request uses the new list, with
+no restart. An address you remove stays off until another of its accounts is banned. To clear
+the list, empty the file: if it is missing, gkapi keeps using the last list it read.
+
+Two more files there feed the list. `invite_members.txt` records the address each invite went
+to, and `banned_invites.txt` the banned accounts already counted. Keep both: the room drops
+old bans and the journal drops old invites, so neither can be rebuilt. All three hold IP
+addresses, so keep their contents out of this repository, issues and the room.
+
+Invites issued by a build without the blocklist are only in the journal. Import them **before**
+the first restart into a build that has it, so that earlier bans are counted first. Run the
+same command again after that restart, for invites issued in between (repeated lines do no
+harm):
+
+```bash
+sudo journalctl -u gkapi -o cat --no-pager \
+  | sed -nE 's/.*Generated invite for IP: ([0-9a-fA-F.:]+) member_id=([A-Z2-7]{8}).*/\2 \1/p' \
+  | sudo -u gkapi tee -a /var/lib/gkapi/invite_members.txt | wc -l
+```
+
+Within a minute of the restart `banned_invites.txt` should exist. If not, look in the journal
+for `Could not read the room's bans`, which repeats every minute while the check fails.
+
 ## Notary keys and the monthly schedule
 
 The notary directory (`--notary-dir`, `/home/gkapi/delegate-keys` on nova) holds one
