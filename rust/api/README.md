@@ -106,6 +106,8 @@ are parsed, so a value there has no effect.
 | `INVITES_PER_IP_PER_DAY` | 4 | Allowance for one IP over a sliding 24 hours, 1 to 100. Phones behind a carrier NAT share one. The global ceiling still applies to every invite. |
 | `INVITE_POW_DIFFICULTY` | 16 | Base proof-of-work bits. Adds 2 at 90 invites in the hour and 4 at 150. Those thresholds do not move with the ceiling. |
 
+During a [ban wave](#ban-waves) the server is stricter than these say.
+
 `INVITES_PER_IP_PER_DAY` needs a build containing freenet/web#227. An older binary ignores the
 variable without complaint, and rolling back to one means the limit is 4 whatever the unit
 says.
@@ -152,7 +154,7 @@ it: gkapi creates it at startup so that it can add to it, and a file created by 
 be added to.
 
 Two more files there feed the list. `invite_members.txt` records the address each invite went
-to, and `banned_invites.txt` the banned accounts already counted. Keep both: the room drops
+to and when, and `banned_invites.txt` the banned accounts already counted. Keep both: the room drops
 old bans and the journal drops old invites, so neither can be rebuilt. All three hold IP
 addresses, so keep their contents out of this repository, issues and the room.
 
@@ -161,6 +163,59 @@ those accounts are not counted.
 
 While the check fails, the journal repeats `Could not read the room's bans` or `Could not update
 the invite blocklist` every minute.
+
+## Ban waves
+
+When 5 accounts invited less than a day before are banned within 10 minutes, gkapi raises the
+proof of work to at least 22 bits and issues at most 30 invites an hour, counting those of the
+past hour (with a ceiling of 0, those since the wave began). This ends an hour after the last
+ban of such an account, or within a minute if the bans are lifted. Only bans that count for the
+blocklist count here, and only accounts that gkapi invited, since tightening its invites does
+not slow down accounts invited by members.
+
+The journal shows `tightening invites` when a wave starts. gkapi then writes
+`/var/lib/gkapi/ban_wave_started.txt`, and a systemd path unit sees that and emails Ian, because
+gkapi's own unit may not send mail. Install it once:
+
+```bash
+sudo install -m 755 rust/api/ban_wave_email.sh /usr/local/sbin/ban-wave-email
+```
+
+`/etc/systemd/system/gkapi-ban-wave-email.path`:
+
+```ini
+[Unit]
+Description=Watch for gkapi tightening River invites
+
+[Path]
+PathChanged=/var/lib/gkapi/ban_wave_started.txt
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`/etc/systemd/system/gkapi-ban-wave-email.service`:
+
+```ini
+[Unit]
+Description=Email Ian that gkapi has tightened River invites
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ban-wave-email
+Restart=on-failure
+RestartSec=60
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now gkapi-ban-wave-email.path
+sudo /usr/local/sbin/ban-wave-email test   # sends Ian a mail marked as a test
+```
+
+A build without ban waves skips the lines of `invite_members.txt` that have a time, so after a
+rollback to one, bans of accounts invited since are not counted for the blocklist until a newer
+build runs again.
 
 ## Notary keys and the monthly schedule
 

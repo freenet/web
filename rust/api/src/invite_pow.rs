@@ -14,6 +14,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
+use crate::ban_wave::WAVE_DIFFICULTY;
+
 type HmacSha256 = Hmac<Sha256>;
 
 const CHALLENGE_BYTES: usize = 16;
@@ -90,7 +92,7 @@ impl PowManager {
         }
     }
 
-    pub fn difficulty(&self, recent_invites: usize) -> u8 {
+    pub fn difficulty(&self, recent_invites: usize, ban_wave: bool) -> u8 {
         let extra = if recent_invites >= HIGH_TRAFFIC_THRESHOLD {
             4
         } else if recent_invites >= MEDIUM_TRAFFIC_THRESHOLD {
@@ -98,14 +100,18 @@ impl PowManager {
         } else {
             0
         };
-        self.base_difficulty.saturating_add(extra).min(30)
+        let least = if ban_wave { WAVE_DIFFICULTY } else { 0 };
+        self.base_difficulty
+            .saturating_add(extra)
+            .max(least)
+            .min(30)
     }
 
-    pub fn issue(&self, recent_invites: usize) -> PowChallengeResponse {
+    pub fn issue(&self, recent_invites: usize, ban_wave: bool) -> PowChallengeResponse {
         let mut id = [0u8; CHALLENGE_BYTES];
         rand::thread_rng().fill_bytes(&mut id);
         let issued_at = Utc::now().timestamp();
-        let difficulty = self.difficulty(recent_invites);
+        let difficulty = self.difficulty(recent_invites, ban_wave);
         let signature = self.sign(&id, issued_at, difficulty);
         PowChallengeResponse {
             challenge: PowChallenge {
@@ -239,7 +245,7 @@ mod tests {
         id: [u8; CHALLENGE_BYTES],
         issued_at: i64,
     ) -> PowChallenge {
-        let difficulty = manager.difficulty(0);
+        let difficulty = manager.difficulty(0, false);
         PowChallenge {
             challenge: hex::encode(id),
             issued_at,
@@ -251,15 +257,24 @@ mod tests {
     #[test]
     fn difficulty_is_adaptive() {
         let manager = PowManager::with_secret(8, [7; 32]);
-        assert_eq!(manager.difficulty(0), 8);
-        assert_eq!(manager.difficulty(MEDIUM_TRAFFIC_THRESHOLD), 10);
-        assert_eq!(manager.difficulty(HIGH_TRAFFIC_THRESHOLD), 12);
+        assert_eq!(manager.difficulty(0, false), 8);
+        assert_eq!(manager.difficulty(MEDIUM_TRAFFIC_THRESHOLD, false), 10);
+        assert_eq!(manager.difficulty(HIGH_TRAFFIC_THRESHOLD, false), 12);
+    }
+
+    #[test]
+    fn a_ban_wave_raises_difficulty_but_never_lowers_it() {
+        let normal = PowManager::with_secret(16, [7; 32]);
+        assert_eq!(normal.difficulty(0, true), 22);
+        assert_eq!(normal.difficulty(HIGH_TRAFFIC_THRESHOLD, true), 22);
+        let hard = PowManager::with_secret(24, [7; 32]);
+        assert_eq!(hard.difficulty(0, true), 24);
     }
 
     #[test]
     fn valid_proof_is_single_use() {
         let manager = PowManager::with_secret(8, [7; 32]);
-        let response = manager.issue(0);
+        let response = manager.issue(0, false);
         let nonce = solve(&response.challenge);
         let id = manager
             .verify_and_consume(&response.challenge, nonce)
@@ -277,7 +292,7 @@ mod tests {
     #[test]
     fn proof_is_single_use_until_it_expires() {
         let manager = PowManager::with_secret(8, [7; 32]);
-        let challenge = manager.issue(0).challenge;
+        let challenge = manager.issue(0, false).challenge;
         let nonce = solve(&challenge);
         let last_valid = challenge.issued_at + CHALLENGE_TTL_SECONDS;
 
@@ -299,7 +314,7 @@ mod tests {
     #[test]
     fn proof_is_single_use_when_requests_are_handled_out_of_order() {
         let manager = PowManager::with_secret(8, [7; 32]);
-        let first = manager.issue(0).challenge;
+        let first = manager.issue(0, false).challenge;
         let first_nonce = solve(&first);
         let last_valid = first.issued_at + CHALLENGE_TTL_SECONDS;
         manager
@@ -320,7 +335,7 @@ mod tests {
     #[test]
     fn used_records_are_eventually_dropped() {
         let manager = PowManager::with_secret(8, [7; 32]);
-        let first = manager.issue(0).challenge;
+        let first = manager.issue(0, false).challenge;
         manager
             .verify_and_consume_at(&first, solve(&first), first.issued_at)
             .unwrap();
@@ -336,7 +351,7 @@ mod tests {
     #[test]
     fn signed_fields_cannot_be_changed() {
         let manager = PowManager::with_secret(8, [7; 32]);
-        let mut challenge = manager.issue(0).challenge;
+        let mut challenge = manager.issue(0, false).challenge;
         challenge.difficulty = 1;
         assert_eq!(
             manager.verify_and_consume(&challenge, 0),
@@ -347,7 +362,7 @@ mod tests {
     #[test]
     fn incorrect_nonce_is_rejected() {
         let manager = PowManager::with_secret(8, [7; 32]);
-        let challenge = manager.issue(0).challenge;
+        let challenge = manager.issue(0, false).challenge;
         let nonce = solve(&challenge);
         let wrong = nonce.wrapping_add(1);
         if wrong != nonce {

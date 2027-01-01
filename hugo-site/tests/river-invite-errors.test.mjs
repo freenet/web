@@ -1,11 +1,12 @@
 // Runs the invitation button's own script against a stub page and checks that a
 // failure never strands the visitor: every error leaves a working "Try again"
 // button, a reply without an invite code is an error, and Copy works (or says
-// what to do) where the browser has no clipboard API.
+// what to do) where the browser has no clipboard API. Also checks the proof of
+// work that the script finds.
 //
 // Usage: node hugo-site/tests/river-invite-errors.test.mjs
 
-import { webcrypto } from "node:crypto";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -59,7 +60,6 @@ function loadPage({ oneClick, mint = [], challenge = [], navigator = {}, execCom
   let ready;
   const window = {
     ghostkeyApiUrl: "https://api.example",
-    crypto: webcrypto,
     location: page.location,
     addEventListener: (event, fn) => {
       page.windowListeners[event] = fn;
@@ -81,11 +81,13 @@ function loadPage({ oneClick, mint = [], challenge = [], navigator = {}, execCom
       execCommand,
     },
     TextEncoder,
-    crypto: webcrypto,
     performance,
+    MessageChannel,
     setTimeout: () => 0,
-    fetch: async (url) =>
-      (url.endsWith("/invite-challenge") ? (challenge.shift() ?? reply(404, {})) : mint.shift())(),
+    fetch: async (url, options) =>
+      (url.endsWith("/invite-challenge") ? (challenge.shift() ?? reply(404, {})) : mint.shift())(
+        options,
+      ),
   });
   ready();
   page.click = async (id) => {
@@ -169,6 +171,27 @@ for (const [name, challenge, mint] of [
     equal(challenge.length + mint.length, 0, "unused API answers");
   });
 }
+
+await test("the proof of work is the one the server checks", async () => {
+  for (let i = 0; i < 8; i++) {
+    const id = Buffer.alloc(16, i * 37);
+    let sent;
+    const page = loadPage({
+      challenge: [reply(200, { challenge: id.toString("hex"), difficulty: 10 + i })],
+      mint: [async (options) => ((sent = JSON.parse(options.body)), invited())],
+    });
+    await page.click("get-invite-btn");
+    equal(page.visible(), "result", "shown after the proof");
+    const nonce = Buffer.alloc(8);
+    nonce.writeBigUInt64BE(BigInt(sent.nonce));
+    const hash = createHash("sha256")
+      .update("freenet-river-invite-pow-v1")
+      .update(id)
+      .update(nonce)
+      .digest();
+    if (Math.clz32(hash.readUInt32BE()) < 10 + i) throw new Error(`wrong nonce ${sent.nonce}`);
+  }
+});
 
 await test("429 says how long to wait", async () => {
   const page = loadPage({ mint: [failures["429 with a wait"]] });

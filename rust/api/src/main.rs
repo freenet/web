@@ -13,6 +13,7 @@ use tower_http::trace::TraceLayer;
 use crate::invite_pow::DEFAULT_POW_DIFFICULTY;
 use crate::routes::InviteState;
 
+mod ban_wave;
 mod delegates;
 mod errors;
 mod handle_sign_cert;
@@ -396,6 +397,7 @@ async fn main() {
         tor::spawn_refresher(Arc::clone(&state.tor_exits));
         invite_blocklist::spawn_ban_watcher(
             Arc::clone(&state.blocklist),
+            Arc::clone(&state.ban_wave),
             PathBuf::from(matches.get_one::<String>("riverctl").unwrap()),
             state.room_owner_vk,
             state.inviter_signing_key.verifying_key(),

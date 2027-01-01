@@ -9,9 +9,11 @@ use std::fs;
 use std::io::Write;
 use std::net::{IpAddr, Ipv6Addr};
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration as StdDuration, Instant};
 use thiserror::Error;
+
+use crate::ban_wave::{BanWave, WAVE_INVITES_PER_HOUR};
 
 /// Default number of invites allowed per IP within the time window.
 ///
@@ -271,7 +273,9 @@ impl RateLimiter {
 /// every Tor user until the clock caught up. [`RateLimiter`] genuinely needs
 /// wall time because it persists; this does not.
 pub struct AggregateBucket {
-    limit: usize,
+    configured_limit: usize,
+    /// Lowers the limit while it is active.
+    ban_wave: Option<Arc<BanWave>>,
     window: StdDuration,
     hits: Mutex<VecDeque<Instant>>,
 }
@@ -280,7 +284,8 @@ impl AggregateBucket {
     #[cfg(test)]
     pub fn new(limit: usize, window_minutes: i64) -> Self {
         Self {
-            limit,
+            configured_limit: limit,
+            ban_wave: None,
             window: StdDuration::from_secs((window_minutes.max(0) as u64) * 60),
             hits: Mutex::new(VecDeque::new()),
         }
@@ -300,19 +305,33 @@ impl AggregateBucket {
             .collect();
         hits.sort_unstable();
         Self {
-            limit,
+            configured_limit: limit,
+            ban_wave: None,
             window,
             hits: Mutex::new(hits.into()),
         }
     }
 
-    /// A limit of 0 disables the ceiling entirely (runtime off-switch).
-    pub fn is_disabled(&self) -> bool {
-        self.limit == 0
+    pub fn with_ban_wave(mut self, ban_wave: Arc<BanWave>) -> Self {
+        self.ban_wave = Some(ban_wave);
+        self
     }
 
+    /// A limit of 0 disables the ceiling entirely (runtime off-switch), except
+    /// during a ban wave.
+    pub fn is_disabled(&self) -> bool {
+        self.limit() == 0
+    }
+
+    /// The limit in force now.
     pub fn limit(&self) -> usize {
-        self.limit
+        if !self.ban_wave.as_ref().is_some_and(|wave| wave.is_active()) {
+            self.configured_limit
+        } else if self.configured_limit == 0 {
+            WAVE_INVITES_PER_HOUR
+        } else {
+            self.configured_limit.min(WAVE_INVITES_PER_HOUR)
+        }
     }
 
     /// Drop hits that have aged out of the window.
@@ -336,14 +355,15 @@ impl AggregateBucket {
     /// requests race, and stays correct if an `.await` is ever introduced
     /// between the pre-check and here. Returns false when the window is full.
     pub fn try_acquire(&self) -> bool {
-        if self.is_disabled() {
+        let limit = self.limit();
+        if limit == 0 {
             return true;
         }
         let now = Instant::now();
         match self.hits.lock() {
             Ok(mut hits) => {
                 self.prune(&mut hits, now);
-                if hits.len() < self.limit {
+                if hits.len() < limit {
                     hits.push_back(now);
                     true
                 } else {
@@ -378,14 +398,15 @@ impl AggregateBucket {
     /// allowance. It is advisory: [`Self::try_acquire`] is what actually
     /// enforces the ceiling.
     pub fn has_capacity(&self) -> bool {
-        if self.is_disabled() {
+        let limit = self.limit();
+        if limit == 0 {
             return true;
         }
         let now = Instant::now();
         match self.hits.lock() {
             Ok(mut hits) => {
                 self.prune(&mut hits, now);
-                hits.len() < self.limit
+                hits.len() < limit
             }
             Err(_) => false,
         }
@@ -393,17 +414,18 @@ impl AggregateBucket {
 
     /// Seconds until the window has room again, or `None` if it has room now.
     pub fn retry_after_seconds(&self) -> Option<i64> {
-        if self.is_disabled() {
+        let limit = self.limit();
+        if limit == 0 {
             return None;
         }
         let now = Instant::now();
         let mut hits = self.hits.lock().ok()?;
         self.prune(&mut hits, now);
-        if hits.len() < self.limit {
-            return None;
-        }
-        hits.front().map(|oldest| {
-            let elapsed = now.duration_since(*oldest);
+        // Not always the oldest hit: a ban wave can lower the limit below the
+        // number of invites already issued.
+        let frees_a_slot = hits.len().checked_sub(limit)?;
+        hits.get(frees_a_slot).map(|hit| {
+            let elapsed = now.duration_since(*hit);
             self.window.saturating_sub(elapsed).as_secs() as i64
         })
     }
@@ -488,6 +510,29 @@ mod tests {
         bucket.release();
         assert_eq!(bucket.current(), 0);
         assert!(bucket.try_acquire(), "released slot must be reusable");
+    }
+
+    #[test]
+    fn a_ban_wave_lowers_the_limit_and_tells_when_a_slot_frees_up() {
+        let dir = tempfile::tempdir().unwrap();
+        let wave = Arc::new(BanWave::new(dir.path()));
+        // 40 invites in the last hour, one a minute.
+        let ages = (1..=40).map(|minute| StdDuration::from_secs(minute * 60));
+        let bucket = AggregateBucket::new_seeded(1000, 60, ages).with_ban_wave(Arc::clone(&wave));
+        assert!(bucket.has_capacity());
+        assert_eq!(bucket.retry_after_seconds(), None);
+
+        let now = Utc::now().timestamp() as u64;
+        wave.update(vec![now; 5], now).unwrap();
+        assert_eq!(bucket.limit(), 30);
+        assert!(!bucket.has_capacity());
+        assert!(!bucket.try_acquire());
+        // There are 29 left once the invite from 30 minutes ago is an hour old.
+        let retry_after = bucket.retry_after_seconds().unwrap();
+        assert!((1790..=1800).contains(&retry_after), "{retry_after}");
+
+        let low = AggregateBucket::new(3, 60).with_ban_wave(wave);
+        assert_eq!(low.limit(), 3);
     }
 
     /// A limit of 0 is the runtime off-switch: nothing is ever refused.

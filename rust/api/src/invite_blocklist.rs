@@ -6,8 +6,9 @@
 //! is needed, so all three can be edited while the service runs:
 //!
 //! - `invite_blocklist.txt`: the addresses refused, one per line, `#` comments.
-//! - `invite_members.txt`: `<member id> <address>` for every invite issued.
-//! - `banned_invites.txt`: the same, for every banned account already counted.
+//! - `invite_members.txt`: `<member id> <address> <Unix seconds>` for every
+//!   invite issued. Older lines have no time.
+//! - `banned_invites.txt`: id and address of every banned account already counted.
 //!   The room keeps a limited number of bans and drops the oldest, so counts
 //!   come from here and never fall when a ban leaves the room's list.
 //!
@@ -15,6 +16,7 @@
 //! the blocklist by hand therefore stays off it until another of its accounts
 //! is banned.
 
+use chrono::Utc;
 use ed25519_dalek::VerifyingKey;
 use log::{error, info, warn};
 use serde::de::DeserializeOwned;
@@ -27,6 +29,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use std::{fs, io};
 
+use crate::ban_wave::BanWave;
 use crate::invite::MemberId;
 use crate::rate_limit::rate_limit_key;
 
@@ -36,6 +39,9 @@ const BANS_TO_BLOCK: usize = 2;
 /// 2027-01-01 11:30 US Central, when this rule was adopted. Bans up to then are
 /// counted, but only a later one can add an address.
 const RULE_START_SECS: u64 = 1_798_824_600;
+
+/// An account banned within this time of its invite is a new one.
+const NEW_ACCOUNT_SECS: u64 = 24 * 60 * 60;
 
 const POLL_INTERVAL: Duration = Duration::from_secs(60);
 const RIVERCTL_TIMEOUT: Duration = Duration::from_secs(30);
@@ -47,6 +53,14 @@ pub struct Ban {
     banned_by_id: String,
     banned_at_secs: u64,
     enforcement: String,
+}
+
+impl Ban {
+    /// Whether a moderator made this ban. `inert` covers one whose signature is
+    /// not the moderator's.
+    fn counts(&self, moderators: &HashSet<String>) -> bool {
+        self.enforcement != "inert" && moderators.contains(&self.banned_by_id)
+    }
 }
 
 /// One entry of `riverctl -f json member list`.
@@ -157,17 +171,42 @@ impl InviteBlocklist {
 
     /// Remember which address an invite went to.
     pub fn record_invite(&self, member_id: &str, ip: IpAddr) -> io::Result<()> {
+        self.record_invite_at(member_id, ip, Utc::now().timestamp() as u64)
+    }
+
+    fn record_invite_at(&self, member_id: &str, ip: IpAddr, now: u64) -> io::Result<()> {
         append(
             &self.members_path,
-            &format!("{member_id} {}\n", rate_limit_key(ip)),
+            &format!("{member_id} {} {now}\n", rate_limit_key(ip)),
         )
+    }
+
+    /// When each account was banned that was banned within a day of its invite.
+    /// Only invites from here are known, so accounts invited by other members do
+    /// not count; tightening invites here would not slow those down either.
+    fn new_account_bans(&self, bans: &[Ban], moderators: &HashSet<String>) -> io::Result<Vec<u64>> {
+        let invited = read_invite_times(&self.members_path)?;
+        // Two moderators can ban one account: the first ban is the one counted.
+        let mut banned: HashMap<&str, u64> = HashMap::new();
+        for ban in bans.iter().filter(|ban| ban.counts(moderators)) {
+            let first = banned.entry(&ban.banned_user_id).or_insert(u64::MAX);
+            *first = ban.banned_at_secs.min(*first);
+        }
+        Ok(banned
+            .into_iter()
+            .filter(|(id, at)| {
+                invited
+                    .get(*id)
+                    .is_some_and(|invited| at.saturating_sub(*invited) < NEW_ACCOUNT_SECS)
+            })
+            .map(|(_, at)| at)
+            .collect())
     }
 
     /// Count the moderators' bans that were not counted before, and block the
     /// addresses they bring to [`BANS_TO_BLOCK`].
     fn apply_bans(&self, mut bans: Vec<Ban>, moderators: &HashSet<String>) -> io::Result<()> {
-        // `inert` covers a ban whose signature is not the moderator's.
-        bans.retain(|ban| ban.enforcement != "inert" && moderators.contains(&ban.banned_by_id));
+        bans.retain(|ban| ban.counts(moderators));
 
         let members = read_members(&self.members_path)?;
         let counted = read_members(&self.banned_path)?;
@@ -240,20 +279,35 @@ fn append(path: &Path, text: &str) -> io::Result<()> {
     file.sync_all()
 }
 
-/// Read `<member id> <address>` lines as member id to rate-limit key. Other
-/// lines are skipped. A missing file is empty.
+/// Read `<member id> <address>` lines as member id to rate-limit key, whatever
+/// follows the address. Other lines are skipped.
 fn read_members(path: &Path) -> io::Result<HashMap<String, String>> {
-    let text = match fs::read_to_string(path) {
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(HashMap::new()),
-        result => result?,
-    };
-    Ok(text
+    Ok(read_or_empty(path)?
         .lines()
         .filter_map(|line| {
-            let (id, ip) = line.split_once(' ')?;
-            Some((id.to_string(), rate_limit_key(ip.trim().parse().ok()?)))
+            let mut fields = line.split_whitespace();
+            let (id, ip) = (fields.next()?, fields.next()?);
+            Some((id.to_string(), rate_limit_key(ip.parse().ok()?)))
         })
         .collect())
+}
+
+/// Read when each account was invited, from the lines that say so.
+fn read_invite_times(path: &Path) -> io::Result<HashMap<String, u64>> {
+    Ok(read_or_empty(path)?
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            Some((fields.next()?.to_string(), fields.nth(1)?.parse().ok()?))
+        })
+        .collect())
+}
+
+fn read_or_empty(path: &Path) -> io::Result<String> {
+    match fs::read_to_string(path) {
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(String::new()),
+        result => result,
+    }
 }
 
 async fn run_riverctl<T: DeserializeOwned>(
@@ -283,6 +337,7 @@ async fn run_riverctl<T: DeserializeOwned>(
 /// logged and made up for by the next one that works.
 pub fn spawn_ban_watcher(
     blocklist: Arc<InviteBlocklist>,
+    ban_wave: Arc<BanWave>,
     riverctl: PathBuf,
     room_owner: VerifyingKey,
     inviter: VerifyingKey,
@@ -307,7 +362,15 @@ pub fn spawn_ban_watcher(
             match fetched.await {
                 Ok((bans, moderators)) => {
                     let blocklist = Arc::clone(&blocklist);
+                    let ban_wave = Arc::clone(&ban_wave);
                     let applied = tokio::task::spawn_blocking(move || {
+                        let now = Utc::now().timestamp() as u64;
+                        if let Err(e) = blocklist
+                            .new_account_bans(&bans, &moderators)
+                            .and_then(|bans| ban_wave.update(bans, now))
+                        {
+                            error!("Could not check for a wave of bans: {e}");
+                        }
                         blocklist.apply_bans(bans, &moderators)
                     })
                     .await;
@@ -433,6 +496,32 @@ mod tests {
         }
         apply(&list, bans).unwrap();
         assert!(list.is_blocked(ip("203.0.113.1")));
+    }
+
+    #[test]
+    fn new_account_bans_are_those_within_a_day_of_the_invite() {
+        const DAY: u64 = 24 * 60 * 60;
+        let dir = tempfile::tempdir().unwrap();
+        let list = InviteBlocklist::new(dir.path());
+        fs::write(dir.path().join("invite_members.txt"), "X1 203.0.113.9\n").unwrap();
+        for id in ["A1", "A2", "A3", "A4"] {
+            list.record_invite_at(id, ip("203.0.113.1"), NEW).unwrap();
+        }
+        let mut bans = vec![
+            ban("A1", NEW + 9),
+            ban("A1", NEW + 5),
+            ban("A2", NEW + DAY - 1),
+            ban("A3", NEW + DAY),
+            ban("A4", NEW + 1),
+            // Invited before times were recorded, and never invited from here.
+            ban("X1", NEW + 1),
+            ban("ZZ", NEW + 1),
+        ];
+        bans[4].banned_by_id = "MEMBER".to_string();
+        let moderators = HashSet::from(["MOD".to_string()]);
+        let mut times = list.new_account_bans(&bans, &moderators).unwrap();
+        times.sort_unstable();
+        assert_eq!(times, [NEW + 5, NEW + DAY - 1]);
     }
 
     #[test]
