@@ -98,11 +98,22 @@ END
     child.wait().unwrap();
 
     let blocklist = std::fs::read_to_string(dir.join("invite_blocklist.txt")).unwrap_or_default();
+    let mut lines = blocklist.lines();
     assert_eq!(
-        blocklist,
-        "203.0.113.1 # banned accounts: AAAAAAAA BBBBBBBB\n\
-         192.0.2.0/24 # banned accounts: OLD1 OLD2 OLD3\n\
-         198.51.100.0/24 # banned accounts: NEW1 NEW2 NEW3 NEW4 NEW5\n"
+        lines.next(),
+        Some("203.0.113.1 # banned accounts: AAAAAAAA BBBBBBBB")
     );
+    for (subnet, accounts) in [
+        ("192.0.2.0/24", "OLD1 OLD2 OLD3"),
+        ("198.51.100.0/24", "NEW1 NEW2 NEW3 NEW4 NEW5"),
+    ] {
+        let (entry, comment) = lines.next().unwrap().split_once(" # ").unwrap();
+        assert_eq!(comment, format!("banned accounts: {accounts}"));
+        let until = entry.strip_prefix(&format!("{subnet} until=")).unwrap();
+        let until = chrono::DateTime::parse_from_rfc3339(until).unwrap();
+        let hours = (until.timestamp() - now as i64) as f64 / 3600.0;
+        assert!((48.0..48.1).contains(&hours), "{entry}");
+    }
+    assert_eq!(lines.next(), None);
     assert!(dir.join("ban_wave_started.txt").exists());
 }

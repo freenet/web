@@ -2,14 +2,16 @@
 //!
 //! An address is added when an account it requested an invite for is banned from
 //! the room and that makes at least [`BANS_TO_BLOCK`] banned accounts for it.
-//! The subnet around it is added when at least [`ADDRESSES_TO_BLOCK_SUBNET`] of
-//! its addresses have banned accounts, which stops someone who changes address
-//! within one VPN's or host's range. Three text files in one directory hold all
+//! The subnet around it is added for [`SUBNET_BLOCK_SECS`] when at least
+//! [`ADDRESSES_TO_BLOCK_SUBNET`] of its addresses have banned accounts, which
+//! stops someone who changes address within one VPN's or host's range. From then
+//! on, every further ban in the subnet blocks it again. Three text files in one directory hold all
 //! the state. Each is read when it is needed, so all three can be edited while
 //! the service runs:
 //!
 //! - `invite_blocklist.txt`: the addresses and CIDR ranges refused, one per
-//!   line, `#` comments.
+//!   line, `#` comments. An entry may end in `until=<RFC 3339 time>`, after
+//!   which it blocks nothing.
 //! - `invite_members.txt`: `<member id> <address> <Unix seconds>` for every
 //!   invite issued. Older lines have no time.
 //! - `banned_invites.txt`: id and address of every banned account already counted.
@@ -22,7 +24,7 @@
 //! its accounts is banned. Bans that were counted before subnets were blocked
 //! have no `subnet` line, so the first pass acts on them.
 
-use chrono::Utc;
+use chrono::{DateTime, Local, Utc};
 use ed25519_dalek::VerifyingKey;
 use ipnet::{IpNet, Ipv4Net};
 use log::{error, info, warn};
@@ -47,6 +49,10 @@ const BANS_TO_BLOCK: usize = 2;
 /// addresses that count, not accounts: many people can share one address, and
 /// then several bans there say nothing about the addresses beside it.
 const ADDRESSES_TO_BLOCK_SUBNET: usize = 3;
+
+/// How long a ban blocks the subnet. A subnet has other users, so unlike an
+/// address it is not blocked for good.
+const SUBNET_BLOCK_SECS: u64 = 48 * 60 * 60;
 
 /// 2027-01-01 11:30 US Central, when this rule was adopted. Bans up to then are
 /// counted, but only a later one can add an address. Subnets have no such limit.
@@ -106,13 +112,54 @@ fn moderators(members: Vec<Member>, owner: &str, inviter: &str) -> Result<HashSe
 #[derive(Default)]
 struct Loaded {
     text: String,
-    blocked: Vec<IpNet>,
+    entries: Vec<Entry>,
 }
 
 impl Loaded {
-    fn covers(&self, net: &IpNet) -> bool {
-        self.blocked.iter().any(|blocked| blocked.contains(net))
+    /// Whether one entry covers all of `net` and has not expired at `time`.
+    fn blocks(&self, net: &IpNet, time: u64) -> bool {
+        self.entries
+            .iter()
+            .any(|entry| entry.until > time && entry.net.contains(net))
     }
+}
+
+/// One line of the blocklist.
+struct Entry {
+    net: IpNet,
+    /// Unix seconds, or [`FOREVER`].
+    until: u64,
+}
+
+const FOREVER: u64 = u64::MAX;
+
+impl Entry {
+    /// Parse a line, without its comment.
+    fn parse(line: &str) -> Option<Self> {
+        let mut fields = line.split_whitespace();
+        let net = parse_net(fields.next()?)?;
+        let until = match fields.next() {
+            None => FOREVER,
+            Some(field) => {
+                let time = DateTime::parse_from_rfc3339(field.strip_prefix("until=")?).ok()?;
+                time.timestamp().try_into().ok()?
+            }
+        };
+        fields.next().is_none().then_some(Self { net, until })
+    }
+}
+
+/// The part of a blocklist line before its comment.
+fn without_comment(line: &str) -> &str {
+    line.split('#').next().unwrap_or_default().trim()
+}
+
+/// Write a time the way [`Entry::parse`] reads it, in the server's time zone.
+fn format_time(secs: u64) -> String {
+    DateTime::from_timestamp(secs as i64, 0)
+        .expect("the time is near the present")
+        .with_timezone(&Local)
+        .to_rfc3339()
 }
 
 /// The addresses counted as one: those that share a [`rate_limit_key`], which
@@ -132,8 +179,8 @@ fn subnet_of(address: &IpNet) -> IpNet {
         .trunc()
 }
 
-/// Parse an address or a CIDR range from the blocklist.
-fn parse_entry(entry: &str) -> Option<IpNet> {
+/// Parse an address or a CIDR range.
+fn parse_net(entry: &str) -> Option<IpNet> {
     if let Ok(ip) = entry.parse() {
         return Some(address_net(ip));
     }
@@ -166,7 +213,7 @@ impl InviteBlocklist {
     }
 
     /// Create the blocklist if there is none, so that it belongs to this service.
-    /// One first created by an editor run as root could not be added to.
+    /// One first created by an editor run as root might not be readable.
     fn create_file(&self) -> io::Result<()> {
         append(&self.blocklist_path, "")
     }
@@ -174,9 +221,13 @@ impl InviteBlocklist {
     /// Whether `ip` is on the blocklist or in a range on it. An IPv6 address on
     /// the list stands for its /64, as in the rate limiter.
     pub fn is_blocked(&self, ip: IpAddr) -> bool {
+        self.is_blocked_at(ip, Utc::now().timestamp() as u64)
+    }
+
+    fn is_blocked_at(&self, ip: IpAddr, now: u64) -> bool {
         let mut loaded = self.loaded.lock().unwrap_or_else(PoisonError::into_inner);
         self.reload(&mut loaded);
-        loaded.covers(&ip.to_canonical().into())
+        loaded.blocks(&ip.to_canonical().into(), now)
     }
 
     /// Read the file again. If that fails, or the file is gone (some editors
@@ -184,12 +235,12 @@ impl InviteBlocklist {
     fn reload(&self, loaded: &mut Loaded) {
         let text = match fs::read_to_string(&self.blocklist_path) {
             Ok(text) => text,
-            Err(e) if e.kind() == ErrorKind::NotFound && loaded.blocked.is_empty() => return,
+            Err(e) if e.kind() == ErrorKind::NotFound && loaded.entries.is_empty() => return,
             Err(e) => {
                 error!(
                     "Cannot read {}: {e}; still blocking the {} entries last read",
                     self.blocklist_path.display(),
-                    loaded.blocked.len()
+                    loaded.entries.len()
                 );
                 return;
             }
@@ -197,22 +248,22 @@ impl InviteBlocklist {
         if text == loaded.text {
             return;
         }
-        loaded.blocked.clear();
+        loaded.entries.clear();
         for (index, line) in text.lines().enumerate() {
-            let entry = line.split('#').next().unwrap_or_default().trim();
+            let entry = without_comment(line);
             if entry.is_empty() {
                 continue;
             }
-            match parse_entry(entry) {
-                Some(net) => loaded.blocked.push(net),
+            match Entry::parse(entry) {
+                Some(entry) => loaded.entries.push(entry),
                 None => error!(
-                    "{} line {} is not an IP address or CIDR range and blocks nothing",
+                    "{} line {} is not `<address or CIDR range> [until=<time>]` and blocks nothing",
                     self.blocklist_path.display(),
                     index + 1
                 ),
             }
         }
-        info!("Invite blocklist: {} entries", loaded.blocked.len());
+        info!("Invite blocklist: {} entries", loaded.entries.len());
         loaded.text = text;
     }
 
@@ -252,9 +303,14 @@ impl InviteBlocklist {
 
     /// Count the moderators' bans that were not counted before, and block the
     /// addresses they bring to [`BANS_TO_BLOCK`]. Then block the subnets that
-    /// have [`ADDRESSES_TO_BLOCK_SUBNET`], if a ban in them is new or they were
-    /// never acted on.
-    fn apply_bans(&self, mut bans: Vec<Ban>, moderators: &HashSet<String>) -> io::Result<()> {
+    /// have [`ADDRESSES_TO_BLOCK_SUBNET`]: until [`SUBNET_BLOCK_SECS`] after the
+    /// latest new ban or, if their bans were counted but never acted on, from now.
+    fn apply_bans(
+        &self,
+        mut bans: Vec<Ban>,
+        moderators: &HashSet<String>,
+        now: u64,
+    ) -> io::Result<()> {
         bans.retain(|ban| ban.counts(moderators));
 
         let members = read_members(&self.members_path)?;
@@ -273,7 +329,7 @@ impl InviteBlocklist {
         let mut seen = HashSet::new();
         let mut additions: BTreeMap<IpNet, String> = BTreeMap::new();
         let mut newly_counted = String::new();
-        let mut subnets_with_new_bans = HashSet::new();
+        let mut latest_new_ban: HashMap<IpNet, u64> = HashMap::new();
         for ban in &bans {
             let id = ban.banned_user_id.as_str();
             let Some(address) = members.get(id) else {
@@ -286,10 +342,11 @@ impl InviteBlocklist {
             ids.push(id);
             let ip = address.addr();
             newly_counted.push_str(&format!("{id} {ip}\n"));
-            subnets_with_new_bans.insert(subnet_of(address));
+            // The bans are in order of time. A moderator's clock may be ahead.
+            latest_new_ban.insert(subnet_of(address), ban.banned_at_secs.min(now));
             if ban.banned_at_secs > RULE_START_SECS
                 && ids.len() >= BANS_TO_BLOCK
-                && !loaded.covers(address)
+                && !loaded.blocks(address, FOREVER - 1)
             {
                 let ids = ids.join(" ");
                 warn!("Blocking {ip} from invites: banned accounts {ids}");
@@ -302,38 +359,74 @@ impl InviteBlocklist {
         for (address, ids) in &banned {
             subnets.entry(subnet_of(address)).or_default().push(ids);
         }
+        let mut renewed = HashSet::new();
         for (subnet, addresses) in subnets {
-            let handled = handled_subnets.contains(&subnet);
-            if addresses.len() < ADDRESSES_TO_BLOCK_SUBNET
-                || (handled && !subnets_with_new_bans.contains(&subnet))
-            {
+            if addresses.len() < ADDRESSES_TO_BLOCK_SUBNET {
                 continue;
             }
+            let handled = handled_subnets.contains(&subnet);
+            let start = match latest_new_ban.get(&subnet) {
+                Some(banned_at) => *banned_at,
+                None if handled => continue,
+                None => now,
+            };
             if !handled {
                 newly_counted.push_str(&format!("subnet {subnet}\n"));
             }
-            if !loaded.covers(&subnet) {
+            let until = start + SUBNET_BLOCK_SECS;
+            if until > now && !loaded.blocks(&subnet, until - 1) {
                 let mut ids: Vec<&str> = addresses.into_iter().flatten().copied().collect();
                 ids.sort_unstable();
                 let ids = ids.join(" ");
-                warn!("Blocking {subnet} from invites: banned accounts {ids}");
-                additions.push_str(&format!("{subnet} # banned accounts: {ids}\n"));
+                let until = format_time(until);
+                warn!("Blocking {subnet} from invites until {until}: banned accounts {ids}");
+                additions.push_str(&format!(
+                    "{subnet} until={until} # banned accounts: {ids}\n"
+                ));
+                renewed.insert(subnet);
             }
         }
 
         // The blocklist first: if this stops in between, the bans are still
         // uncounted and the next pass tries again.
         if !additions.is_empty() {
-            if !self.blocklist_path.exists() {
-                // Put back the list still in force, or this would replace it.
-                append(&self.blocklist_path, &loaded.text)?;
-            }
-            append(&self.blocklist_path, &additions)?;
+            self.update_file(&loaded.text, &renewed, &additions)?;
         }
         if !newly_counted.is_empty() {
             append(&self.banned_path, &newly_counted)?;
         }
         Ok(())
+    }
+
+    /// Add lines to the blocklist, in place of the earlier temporary entries for
+    /// the `renewed` subnets. If the file is gone, `in_force` is put back.
+    fn update_file(
+        &self,
+        in_force: &str,
+        renewed: &HashSet<IpNet>,
+        additions: &str,
+    ) -> io::Result<()> {
+        let current = match fs::read_to_string(&self.blocklist_path) {
+            Err(e) if e.kind() == ErrorKind::NotFound => in_force.to_string(),
+            result => result?,
+        };
+        let mut text = String::new();
+        for line in current.lines() {
+            let replaced = Entry::parse(without_comment(line))
+                .is_some_and(|entry| entry.until != FOREVER && renewed.contains(&entry.net));
+            if !replaced {
+                text.push_str(line);
+                text.push('\n');
+            }
+        }
+        text.push_str(additions);
+
+        // Written beside it and renamed, so that a crash cannot lose the list.
+        let new_path = self.blocklist_path.with_extension("txt.new");
+        let mut file = fs::File::create(&new_path)?;
+        file.write_all(text.as_bytes())?;
+        file.sync_all()?;
+        fs::rename(&new_path, &self.blocklist_path)
     }
 }
 
@@ -455,7 +548,7 @@ pub fn spawn_ban_watcher(
                         {
                             error!("Could not check for a wave of bans: {e}");
                         }
-                        blocklist.apply_bans(bans, &moderators)
+                        blocklist.apply_bans(bans, &moderators, now)
                     })
                     .await;
                     match applied {
@@ -496,7 +589,11 @@ mod tests {
     }
 
     fn apply(list: &InviteBlocklist, bans: Vec<Ban>) -> io::Result<()> {
-        list.apply_bans(bans, &HashSet::from(["MOD".to_string()]))
+        apply_at(list, bans, NEW)
+    }
+
+    fn apply_at(list: &InviteBlocklist, bans: Vec<Ban>, now: u64) -> io::Result<()> {
+        list.apply_bans(bans, &HashSet::from(["MOD".to_string()]), now)
     }
 
     /// Accounts A1 to A4 came from 203.0.113.1, and B1 from 203.0.113.2.
@@ -701,26 +798,29 @@ mod tests {
         }
         let mut bans = ["A1", "A2", "B1", "B2"].map(|id| ban(id, NEW)).to_vec();
         apply(&list, bans.clone()).unwrap();
-        assert!(!list.is_blocked(ip("203.0.113.1")));
-        assert!(!list.is_blocked(ip("2001:db8:1:1::1")));
+        assert!(!list.is_blocked_at(ip("203.0.113.1"), NEW));
+        assert!(!list.is_blocked_at(ip("2001:db8:1:1::1"), NEW));
 
         bans.extend([ban("A3", NEW), ban("B3", NEW)]);
         apply(&list, bans.clone()).unwrap();
         for address in ["203.0.113.0", "203.0.113.255", "2001:db8:1:ffff::9"] {
-            assert!(list.is_blocked(ip(address)), "{address}");
+            assert!(list.is_blocked_at(ip(address), NEW), "{address}");
         }
         for address in ["203.0.112.255", "203.0.114.0", "2001:db8:2::9"] {
-            assert!(!list.is_blocked(ip(address)), "{address}");
+            assert!(!list.is_blocked_at(ip(address), NEW), "{address}");
         }
         let blocklist = dir.path().join("invite_blocklist.txt");
         let text = fs::read_to_string(&blocklist).unwrap();
+        let until = format_time(NEW + SUBNET_BLOCK_SECS);
         assert_eq!(
             text,
-            "203.0.113.0/24 # banned accounts: A1 A2 A3\n\
-             2001:db8:1::/48 # banned accounts: B1 B2 B3\n"
+            format!(
+                "203.0.113.0/24 until={until} # banned accounts: A1 A2 A3\n\
+                 2001:db8:1::/48 until={until} # banned accounts: B1 B2 B3\n"
+            )
         );
 
-        // Another ban in a subnet that is blocked adds nothing.
+        // Another ban at the same time has nothing to extend.
         bans.push(ban("A4", NEW));
         apply(&list, bans).unwrap();
         assert_eq!(fs::read_to_string(&blocklist).unwrap(), text);
@@ -733,9 +833,9 @@ mod tests {
         let (_dir, list) = setup();
         let bans = ["A1", "A2", "A3", "A4", "B1"].map(|id| ban(id, NEW));
         apply(&list, bans.to_vec()).unwrap();
-        assert!(list.is_blocked(ip("203.0.113.1")));
-        assert!(!list.is_blocked(ip("203.0.113.2")));
-        assert!(!list.is_blocked(ip("203.0.113.3")));
+        assert!(list.is_blocked_at(ip("203.0.113.1"), NEW));
+        assert!(!list.is_blocked_at(ip("203.0.113.2"), NEW));
+        assert!(!list.is_blocked_at(ip("203.0.113.3"), NEW));
     }
 
     #[test]
@@ -745,17 +845,17 @@ mod tests {
              B1 198.51.100.7\nB2 198.51.100.7\nB3 198.51.100.7\nB4 198.51.100.7\n",
         );
         apply(&list, vec![]).unwrap();
-        assert!(list.is_blocked(ip("203.0.113.200")));
+        assert!(list.is_blocked_at(ip("203.0.113.200"), NEW));
         // One address, and its bans were counted before.
-        assert!(!list.is_blocked(ip("198.51.100.7")));
-        assert!(!list.is_blocked(ip("198.51.100.8")));
+        assert!(!list.is_blocked_at(ip("198.51.100.7"), NEW));
+        assert!(!list.is_blocked_at(ip("198.51.100.8"), NEW));
     }
 
     #[test]
     fn hand_removed_subnet_stays_off_until_another_ban_in_it() {
         let (dir, list) = recorded_bans("A1 203.0.113.1\nA2 203.0.113.2\nA3 203.0.113.3\n");
         apply(&list, vec![]).unwrap();
-        assert!(list.is_blocked(ip("203.0.113.9")));
+        assert!(list.is_blocked_at(ip("203.0.113.9"), NEW));
         fs::write(dir.path().join("invite_blocklist.txt"), "").unwrap();
 
         // Neither the next pass nor a restart puts it back.
@@ -763,11 +863,11 @@ mod tests {
         let list = InviteBlocklist::new(dir.path());
         list.record_invite("B1", ip("198.51.100.7")).unwrap();
         apply(&list, vec![ban("B1", NEW)]).unwrap();
-        assert!(!list.is_blocked(ip("203.0.113.9")));
+        assert!(!list.is_blocked_at(ip("203.0.113.9"), NEW));
 
         list.record_invite("A4", ip("203.0.113.1")).unwrap();
         apply(&list, vec![ban("A4", NEW)]).unwrap();
-        assert!(list.is_blocked(ip("203.0.113.9")));
+        assert!(list.is_blocked_at(ip("203.0.113.9"), NEW));
     }
 
     #[test]
@@ -788,16 +888,84 @@ mod tests {
             "203.0.113.1",
             "192.0.2.1",
         ] {
-            assert!(list.is_blocked(ip(address)), "{address}");
+            assert!(list.is_blocked_at(ip(address), NEW), "{address}");
         }
         for address in ["198.51.101.0", "192.0.2.2", "2001:db8:2::1"] {
-            assert!(!list.is_blocked(ip(address)), "{address}");
+            assert!(!list.is_blocked_at(ip(address), NEW), "{address}");
         }
 
         // An address inside a range on the list is not added as well.
         let before = fs::read_to_string(&path).unwrap();
         apply(&list, vec![ban("A1", NEW), ban("A2", NEW)]).unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), before);
+    }
+
+    #[test]
+    fn blocked_subnet_expires_and_one_more_ban_blocks_it_again() {
+        let (dir, list) = recorded_bans("A1 203.0.113.1\nA2 203.0.113.2\nA3 203.0.113.3\n");
+        let path = dir.path().join("invite_blocklist.txt");
+        fs::write(&path, "192.0.2.7 # by hand\n").unwrap();
+        for id in ["A4", "A5", "A6"] {
+            list.record_invite(id, ip("203.0.113.4")).unwrap();
+        }
+        let other = ip("203.0.113.200");
+        let first_end = NEW + SUBNET_BLOCK_SECS;
+        apply(&list, vec![]).unwrap();
+        assert!(list.is_blocked_at(other, first_end - 1));
+        assert!(!list.is_blocked_at(other, first_end));
+        // Without a new ban it stays off.
+        apply_at(&list, vec![], first_end).unwrap();
+        assert!(!list.is_blocked_at(other, first_end));
+
+        let again = first_end + 1000;
+        apply_at(&list, vec![ban("A4", again)], again + 60).unwrap();
+        let second_end = again + SUBNET_BLOCK_SECS;
+        assert!(list.is_blocked_at(other, second_end - 1));
+        assert!(!list.is_blocked_at(other, second_end));
+
+        // A ban while it is blocked extends the block. It is also the second one
+        // of its address, which stays blocked after the subnet.
+        let bans = vec![ban("A4", again), ban("A5", again + 500)];
+        apply_at(&list, bans, again + 560).unwrap();
+        let third_end = second_end + 500;
+        assert!(list.is_blocked_at(other, third_end - 1));
+        assert!(!list.is_blocked_at(other, third_end));
+        assert!(list.is_blocked_at(ip("203.0.113.4"), third_end));
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            format!(
+                "192.0.2.7 # by hand\n\
+                 203.0.113.4 # banned accounts: A4 A5\n\
+                 203.0.113.0/24 until={} # banned accounts: A1 A2 A3 A4 A5\n",
+                format_time(third_end)
+            )
+        );
+        assert!(list.is_blocked_at(ip("192.0.2.7"), third_end));
+
+        // A ban first seen more than 48 hours later is too old to block.
+        let late = third_end + 2 * SUBNET_BLOCK_SECS;
+        apply_at(&list, vec![ban("A6", third_end)], late).unwrap();
+        assert!(!list.is_blocked_at(other, late));
+    }
+
+    #[test]
+    fn hand_written_entries_last_forever_or_until_their_time() {
+        let (dir, list) = recorded_bans("A1 203.0.113.1\nA2 203.0.113.2\nA3 203.0.113.3\n");
+        let path = dir.path().join("invite_blocklist.txt");
+        let text = "203.0.113.0/24 # for good\n\
+                    198.51.100.7 until=2027-01-02T00:00:00-06:00 # midnight CT\n\
+                    192.0.2.1 until=tomorrow\n";
+        fs::write(&path, text).unwrap();
+        // 2027-01-02 06:00 UTC.
+        let end = 1_798_869_600;
+        assert!(list.is_blocked_at(ip("198.51.100.7"), end - 1));
+        assert!(!list.is_blocked_at(ip("198.51.100.7"), end));
+        assert!(!list.is_blocked_at(ip("192.0.2.1"), NEW));
+        assert!(list.is_blocked_at(ip("203.0.113.9"), FOREVER - 1));
+
+        // A subnet blocked for good gets no temporary entry.
+        apply(&list, vec![]).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), text);
     }
 
     #[test]
