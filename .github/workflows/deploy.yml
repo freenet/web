@@ -188,6 +188,38 @@ jobs:
             fi
           done
 
+      # Nodes ignore keys/gateways.toml unless the signature beside it verifies,
+      # so an edit that was not signed again must not merge or deploy. Steps of
+      # this job, because "build" is the only check that a merge requires.
+      # publish-freenet.yml does without: nodes read the list only from
+      # freenet.org.
+      - name: Check out freenet-core for its signature verifier
+        uses: actions/checkout@v4
+        with:
+          repository: freenet/freenet-core
+          ref: main
+          path: freenet-core
+          persist-credentials: false
+
+      # The check needs tomllib, which the runner's Python 3.10 does not have.
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # The repository variable is for when freenet-core main cannot be checked
+      # against (see "The gateway list" in AGENTS.md).
+      - name: Check the signed gateway list
+        env:
+          SKIP_GATEWAY_LIST_CHECK: ${{ vars.SKIP_GATEWAY_LIST_CHECK }}
+        run: |
+          if [ "$SKIP_GATEWAY_LIST_CHECK" = true ]; then
+            echo "::warning title=Gateway list not checked::SKIP_GATEWAY_LIST_CHECK is set. Delete that repository variable as soon as the check can pass."
+            exit 0
+          fi
+          bash scripts/check-gateway-list.sh freenet-core hugo-site/public/keys
+          bash scripts/test-check-gateway-list.sh freenet-core
+
       # Catch dead internal links and #anchors before they reach freenet.org.
       # Hugo does not validate fragments, so a deleted section silently leaves
       # every link to it broken.

@@ -1,0 +1,2 @@
+# gateways.toml is signed: reformatting it breaks the signature.
+hugo-site/static/keys/
