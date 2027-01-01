@@ -133,6 +133,35 @@ anyone.
 To undo a temporary raise, delete or restore the line, do the same two commands and verify
 again.
 
+## Invite blocklist
+
+An address is refused invites once two accounts it requested invites for have been banned
+from the room, by the moderation bot or by hand. gkapi reads the room's bans with `riverctl`
+(`RIVERCTL`, default `/usr/local/bin/riverctl`) from the local Freenet node once a minute.
+It counts only bans made by the room owner, by the account gkapi invites as, or by a
+moderator either has deputized, because any member can store a ban of someone else. Bans up
+to 2027-01-01 11:30 CT are counted, but only a later one can add an address. Entries never
+expire, which matters for addresses that many people share.
+
+**To block or unblock an address, edit `/var/lib/gkapi/invite_blocklist.txt`** (for example
+with `sudo nano`). It holds one address per line, and `#` starts a comment. An IPv6 address
+covers its whole /64; write the address alone, since a range such as `/64` or `/24` is not
+accepted. The next request uses the new list, with no restart. An address you remove stays off
+until another of its accounts is banned. To clear the list, empty the file rather than deleting
+it: gkapi creates it at startup so that it can add to it, and a file created by root could not
+be added to.
+
+Two more files there feed the list. `invite_members.txt` records the address each invite went
+to, and `banned_invites.txt` the banned accounts already counted. Keep both: the room drops
+old bans and the journal drops old invites, so neither can be rebuilt. All three hold IP
+addresses, so keep their contents out of this repository, issues and the room.
+
+Invites issued by a build without the blocklist are not in `invite_members.txt`, so bans of
+those accounts are not counted.
+
+While the check fails, the journal repeats `Could not read the room's bans` or `Could not update
+the invite blocklist` every minute.
+
 ## Notary keys and the monthly schedule
 
 The notary directory (`--notary-dir`, `/home/gkapi/delegate-keys` on nova) holds one

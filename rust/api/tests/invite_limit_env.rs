@@ -33,6 +33,7 @@ fn gkapi(dir: &std::path::Path) -> Command {
         )
         .env("RATE_LIMIT_FILE", dir.join("rate_limits.json"))
         .env("TOR_EXIT_CACHE", dir.join("tor_exits.txt"))
+        .env("RIVERCTL", "/bin/false")
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
     command

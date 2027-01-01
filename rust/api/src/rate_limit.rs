@@ -39,7 +39,7 @@ pub const DEFAULT_GLOBAL_INVITES_PER_HOUR: usize = 200;
 pub const GLOBAL_WINDOW_MINUTES: i64 = 60;
 
 /// The key a client is counted under in the per-IP limiter and in the
-/// persisted file.
+/// persisted file. The invite blocklist uses the same key.
 ///
 /// IPv4 addresses are keyed by the address itself. IPv6 addresses are keyed by
 /// their /64 prefix (the host bits are zeroed), so all addresses on one network
@@ -53,7 +53,7 @@ pub const GLOBAL_WINDOW_MINUTES: i64 = 60;
 /// Every read and write of the per-IP store goes through this function. The
 /// result always parses as an [`IpAddr`], which [`RateLimiter::recent_events`]
 /// relies on.
-fn rate_limit_key(ip: IpAddr) -> String {
+pub(crate) fn rate_limit_key(ip: IpAddr) -> String {
     match ip.to_canonical() {
         IpAddr::V4(v4) => v4.to_string(),
         IpAddr::V6(v6) => {
