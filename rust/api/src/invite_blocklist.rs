@@ -15,16 +15,19 @@
 //! the blocklist by hand therefore stays off it until another of its accounts
 //! is banned.
 
+use ed25519_dalek::VerifyingKey;
 use log::{error, info, warn};
+use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
-use std::io::{ErrorKind, Write};
+use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use std::{fs, io};
 
+use crate::invite::MemberId;
 use crate::rate_limit::rate_limit_key;
 
 /// Banned accounts that put an address on the blocklist.
@@ -41,17 +44,36 @@ const RIVERCTL_TIMEOUT: Duration = Duration::from_secs(30);
 #[derive(Deserialize, Debug, Clone)]
 pub struct Ban {
     banned_user_id: String,
+    banned_by_id: String,
     banned_at_secs: u64,
     enforcement: String,
 }
 
-impl Ban {
-    /// Any member can store a ban of any account in the room state. Only those
-    /// made with authority over the account are enforced, so counting the rest
-    /// would let a member get other people's addresses blocked.
-    fn is_enforced(&self) -> bool {
-        self.enforcement == "enforcing"
+/// One entry of `riverctl -f json member list`.
+#[derive(Deserialize)]
+struct Member {
+    member_id: String,
+    deputies: Vec<String>,
+}
+
+/// Who may ban the accounts gkapi invites: the room owner, the account that
+/// gkapi invites as, and the moderators either has appointed (their deputies).
+///
+/// River's own verdict is not enough. Any member can store a ban of anyone, and
+/// can make it `enforcing` for an account that has left the member list, by
+/// signing a record that names them as its inviter. Counting such bans would
+/// let a member get other people's addresses blocked.
+fn moderators(members: Vec<Member>, owner: &str, inviter: &str) -> Result<HashSet<String>, String> {
+    if !members.iter().any(|member| member.member_id == inviter) {
+        return Err(format!("the inviting account {inviter} is not in the room"));
     }
+    let mut ids = HashSet::from([owner.to_string(), inviter.to_string()]);
+    for member in members {
+        if member.member_id == owner || member.member_id == inviter {
+            ids.extend(member.deputies);
+        }
+    }
+    Ok(ids)
 }
 
 /// The blocklist as last read.
@@ -78,6 +100,12 @@ impl InviteBlocklist {
             riverctl_dir: dir.join("riverctl"),
             loaded: Mutex::default(),
         }
+    }
+
+    /// Create the blocklist if there is none, so that it belongs to this service.
+    /// One first created by an editor run as root could not be added to.
+    fn create_file(&self) -> io::Result<()> {
+        append(&self.blocklist_path, "")
     }
 
     /// Whether `ip` is on the blocklist. IPv6 addresses match by /64, as in the
@@ -135,9 +163,12 @@ impl InviteBlocklist {
         )
     }
 
-    /// Count bans not counted before, and block the addresses they bring to
-    /// [`BANS_TO_BLOCK`].
-    fn apply_bans(&self, mut bans: Vec<Ban>) -> io::Result<()> {
+    /// Count the moderators' bans that were not counted before, and block the
+    /// addresses they bring to [`BANS_TO_BLOCK`].
+    fn apply_bans(&self, mut bans: Vec<Ban>, moderators: &HashSet<String>) -> io::Result<()> {
+        // `inert` covers a ban whose signature is not the moderator's.
+        bans.retain(|ban| ban.enforcement != "inert" && moderators.contains(&ban.banned_by_id));
+
         let members = read_members(&self.members_path)?;
         let counted = read_members(&self.banned_path)?;
         let mut banned: HashMap<&str, Vec<&str>> = HashMap::new();
@@ -153,7 +184,7 @@ impl InviteBlocklist {
         let mut seen = HashSet::new();
         let mut additions: HashMap<&str, String> = HashMap::new();
         let mut newly_counted = String::new();
-        for ban in bans.iter().filter(|ban| ban.is_enforced()) {
+        for ban in &bans {
             let id = ban.banned_user_id.as_str();
             let Some(key) = members.get(id) else {
                 continue;
@@ -177,10 +208,11 @@ impl InviteBlocklist {
         // The blocklist first: if this stops in between, the bans are still
         // uncounted and the next pass tries again.
         if !additions.is_empty() {
-            let mut text: String = additions.into_values().collect();
-            if !loaded.text.is_empty() && !loaded.text.ends_with('\n') {
-                text.insert(0, '\n');
+            if !self.blocklist_path.exists() {
+                // Put back the list still in force, or this would replace it.
+                append(&self.blocklist_path, &loaded.text)?;
             }
+            let text: String = additions.into_values().collect();
             append(&self.blocklist_path, &text)?;
         }
         if !newly_counted.is_empty() {
@@ -190,12 +222,21 @@ impl InviteBlocklist {
     }
 }
 
+/// Append whole lines, first ending a last line that was left unfinished. An
+/// empty `text` only creates the file.
 fn append(path: &Path, text: &str) -> io::Result<()> {
     let mut file = fs::OpenOptions::new()
         .create(true)
+        .read(true)
         .append(true)
         .open(path)?;
-    file.write_all(text.as_bytes())?;
+    let mut last = *b"\n";
+    if file.metadata()?.len() > 0 {
+        file.seek(SeekFrom::End(-1))?;
+        file.read_exact(&mut last)?;
+    }
+    let newline = if last == *b"\n" { "" } else { "\n" };
+    file.write_all(format!("{newline}{text}").as_bytes())?;
     file.sync_all()
 }
 
@@ -215,11 +256,15 @@ fn read_members(path: &Path) -> io::Result<HashMap<String, String>> {
         .collect())
 }
 
-async fn fetch_bans(riverctl: &Path, config_dir: &Path, room: &str) -> Result<Vec<Ban>, String> {
+async fn run_riverctl<T: DeserializeOwned>(
+    riverctl: &Path,
+    config_dir: &Path,
+    args: [&str; 3],
+) -> Result<T, String> {
     let output = tokio::process::Command::new(riverctl)
         .args(["-f", "json", "--config-dir"])
         .arg(config_dir)
-        .args(["debug", "bans", room])
+        .args(args)
         .env("RIVERCTL_NO_VERSION_CHECK", "1")
         .kill_on_drop(true)
         .output();
@@ -236,14 +281,36 @@ async fn fetch_bans(riverctl: &Path, config_dir: &Path, room: &str) -> Result<Ve
 
 /// Check the room's bans now and then every [`POLL_INTERVAL`]. A failed check is
 /// logged and made up for by the next one that works.
-pub fn spawn_ban_watcher(blocklist: Arc<InviteBlocklist>, riverctl: PathBuf, room: String) {
+pub fn spawn_ban_watcher(
+    blocklist: Arc<InviteBlocklist>,
+    riverctl: PathBuf,
+    room_owner: VerifyingKey,
+    inviter: VerifyingKey,
+) {
+    if let Err(e) = blocklist.create_file() {
+        error!(
+            "Cannot write {}: {e}; no address can be added",
+            blocklist.blocklist_path.display()
+        );
+    }
+    let room = bs58::encode(room_owner.as_bytes()).into_string();
+    let owner_id = MemberId::from(room_owner).short();
+    let inviter_id = MemberId::from(inviter).short();
     tokio::spawn(async move {
         loop {
-            match fetch_bans(&riverctl, &blocklist.riverctl_dir, &room).await {
-                Ok(bans) => {
+            let fetched = async {
+                let dir = &blocklist.riverctl_dir;
+                let members = run_riverctl(&riverctl, dir, ["member", "list", &room]).await?;
+                let bans: Vec<Ban> = run_riverctl(&riverctl, dir, ["debug", "bans", &room]).await?;
+                Ok::<_, String>((bans, moderators(members, &owner_id, &inviter_id)?))
+            };
+            match fetched.await {
+                Ok((bans, moderators)) => {
                     let blocklist = Arc::clone(&blocklist);
-                    let applied =
-                        tokio::task::spawn_blocking(move || blocklist.apply_bans(bans)).await;
+                    let applied = tokio::task::spawn_blocking(move || {
+                        blocklist.apply_bans(bans, &moderators)
+                    })
+                    .await;
                     match applied {
                         Ok(Ok(())) => {}
                         Ok(Err(e)) => error!("Could not update the invite blocklist: {e}"),
@@ -271,6 +338,7 @@ mod tests {
     fn ban(id: &str, banned_at_secs: u64) -> Ban {
         Ban {
             banned_user_id: id.to_string(),
+            banned_by_id: "MOD".to_string(),
             banned_at_secs,
             enforcement: "enforcing".to_string(),
         }
@@ -278,6 +346,10 @@ mod tests {
 
     fn ip(ip: &str) -> IpAddr {
         ip.parse().unwrap()
+    }
+
+    fn apply(list: &InviteBlocklist, bans: Vec<Ban>) -> io::Result<()> {
+        list.apply_bans(bans, &HashSet::from(["MOD".to_string()]))
     }
 
     /// Accounts A1 to A4 came from 203.0.113.1, and B1 from 203.0.113.2.
@@ -294,10 +366,9 @@ mod tests {
     #[test]
     fn second_banned_account_blocks_only_its_address() {
         let (_dir, list) = setup();
-        list.apply_bans(vec![ban("A1", NEW), ban("B1", NEW), ban("ZZ", NEW)])
-            .unwrap();
+        apply(&list, vec![ban("A1", NEW), ban("B1", NEW), ban("ZZ", NEW)]).unwrap();
         assert!(!list.is_blocked(ip("203.0.113.1")));
-        list.apply_bans(vec![ban("A2", NEW)]).unwrap();
+        apply(&list, vec![ban("A2", NEW)]).unwrap();
         assert!(list.is_blocked(ip("203.0.113.1")));
         assert!(!list.is_blocked(ip("203.0.113.2")));
     }
@@ -305,9 +376,8 @@ mod tests {
     #[test]
     fn one_account_banned_twice_counts_once() {
         let (_dir, list) = setup();
-        list.apply_bans(vec![ban("A1", NEW), ban("A1", NEW + 9)])
-            .unwrap();
-        list.apply_bans(vec![ban("A1", NEW + 99)]).unwrap();
+        apply(&list, vec![ban("A1", NEW), ban("A1", NEW + 9)]).unwrap();
+        apply(&list, vec![ban("A1", NEW + 99)]).unwrap();
         assert!(!list.is_blocked(ip("203.0.113.1")));
     }
 
@@ -315,45 +385,71 @@ mod tests {
     fn old_bans_block_nobody_until_a_new_one_arrives() {
         let (_dir, list) = setup();
         let mut bans = vec![ban("A1", OLD), ban("A2", OLD - 5), ban("A3", OLD - 9)];
-        list.apply_bans(bans.clone()).unwrap();
+        apply(&list, bans.clone()).unwrap();
         // Another moderator bans an account that was already banned.
         bans.push(ban("A1", NEW));
-        list.apply_bans(bans.clone()).unwrap();
+        apply(&list, bans.clone()).unwrap();
         assert!(!list.is_blocked(ip("203.0.113.1")));
         bans.push(ban("A4", NEW));
-        list.apply_bans(bans).unwrap();
+        apply(&list, bans).unwrap();
         assert!(list.is_blocked(ip("203.0.113.1")));
     }
 
     #[test]
     fn a_new_ban_found_together_with_old_ones_blocks() {
         let (_dir, list) = setup();
-        list.apply_bans(vec![ban("A2", NEW), ban("A1", OLD)])
-            .unwrap();
+        apply(&list, vec![ban("A2", NEW), ban("A1", OLD)]).unwrap();
         assert!(list.is_blocked(ip("203.0.113.1")));
     }
 
     #[test]
-    fn bans_without_authority_do_not_count() {
+    fn only_moderators_bans_count() {
         let (_dir, list) = setup();
-        for enforcement in ["inert", "undetermined"] {
-            let mut bans = vec![ban("A1", NEW), ban("A2", NEW), ban("A3", NEW)];
-            for ban in &mut bans {
-                ban.enforcement = enforcement.to_string();
-            }
-            list.apply_bans(bans).unwrap();
-        }
-        list.apply_bans(vec![ban("A1", NEW)]).unwrap();
+        let mut bans = vec![
+            ban("A1", NEW),
+            ban("A2", NEW),
+            ban("A3", NEW),
+            ban("A4", NEW),
+        ];
+        // Reported as enforcing, but made by an ordinary member.
+        bans[0].banned_by_id = "MEMBER".to_string();
+        bans[1].banned_by_id = "MEMBER".to_string();
+        // In a moderator's name, but not signed by them.
+        bans[2].enforcement = "inert".to_string();
+        bans[3].enforcement = "inert".to_string();
+        apply(&list, bans).unwrap();
+        apply(&list, vec![ban("A1", NEW)]).unwrap();
         assert!(!list.is_blocked(ip("203.0.113.1")));
+    }
+
+    #[test]
+    fn moderators_are_the_owner_the_inviter_and_their_deputies() {
+        let member = |id: &str, deputies: &[&str]| Member {
+            member_id: id.to_string(),
+            deputies: deputies.iter().map(|id| id.to_string()).collect(),
+        };
+        let room = vec![
+            member("OWNER", &["M1"]),
+            member("INVITER", &["M2", "M3"]),
+            member("M2", &["X1"]),
+            member("X2", &["X3"]),
+        ];
+        let expected = ["OWNER", "INVITER", "M1", "M2", "M3"].map(String::from);
+        assert_eq!(
+            moderators(room, "OWNER", "INVITER"),
+            Ok(HashSet::from(expected))
+        );
+        // Without the inviter's record its moderators are unknown.
+        assert!(moderators(vec![member("OWNER", &[])], "OWNER", "INVITER").is_err());
     }
 
     #[test]
     fn counts_outlive_a_restart_and_the_rooms_ban_list() {
         let (dir, list) = setup();
-        list.apply_bans(vec![ban("A1", NEW)]).unwrap();
+        apply(&list, vec![ban("A1", NEW)]).unwrap();
         let list = InviteBlocklist::new(dir.path());
-        list.apply_bans(vec![]).unwrap();
-        list.apply_bans(vec![ban("A2", NEW)]).unwrap();
+        apply(&list, vec![]).unwrap();
+        apply(&list, vec![ban("A2", NEW)]).unwrap();
         assert!(list.is_blocked(ip("203.0.113.1")));
     }
 
@@ -361,12 +457,12 @@ mod tests {
     fn hand_removal_sticks_until_another_account_is_banned() {
         let (dir, list) = setup();
         let mut bans = vec![ban("A1", NEW), ban("A2", NEW)];
-        list.apply_bans(bans.clone()).unwrap();
+        apply(&list, bans.clone()).unwrap();
         fs::write(dir.path().join("invite_blocklist.txt"), "").unwrap();
-        list.apply_bans(bans.clone()).unwrap();
+        apply(&list, bans.clone()).unwrap();
         assert!(!list.is_blocked(ip("203.0.113.1")));
         bans.push(ban("A3", NEW));
-        list.apply_bans(bans).unwrap();
+        apply(&list, bans).unwrap();
         assert!(list.is_blocked(ip("203.0.113.1")));
     }
 
@@ -385,8 +481,7 @@ mod tests {
         assert!(!list.is_blocked(ip("2001:db8:1:3::5")));
 
         // The unterminated last line must survive an automatic addition.
-        list.apply_bans(vec![ban("A1", NEW), ban("A2", NEW)])
-            .unwrap();
+        apply(&list, vec![ban("A1", NEW), ban("A2", NEW)]).unwrap();
         assert!(list.is_blocked(ip("203.0.113.1")));
         assert!(list.is_blocked(ip("2001:db8:1:2::5")));
 
@@ -403,14 +498,23 @@ mod tests {
         assert!(list.is_blocked(ip("198.51.100.7")));
         fs::remove_file(&path).unwrap();
         assert!(list.is_blocked(ip("198.51.100.7")));
+
+        // An addition keeps the entries of a file that went missing.
+        list.record_invite("C1", ip("203.0.113.3")).unwrap();
+        list.record_invite("C2", ip("203.0.113.3")).unwrap();
+        apply(&list, vec![ban("C1", NEW), ban("C2", NEW)]).unwrap();
+        assert!(list.is_blocked(ip("203.0.113.3")));
+        assert!(list.is_blocked(ip("198.51.100.7")));
+
+        fs::remove_file(&path).unwrap();
         fs::create_dir(&path).unwrap();
         assert!(list.is_blocked(ip("198.51.100.7")));
 
         // An addition that cannot be written is retried, not lost.
         let bans = vec![ban("A1", NEW), ban("A2", NEW)];
-        list.apply_bans(bans.clone()).unwrap_err();
+        apply(&list, bans.clone()).unwrap_err();
         fs::remove_dir(&path).unwrap();
-        list.apply_bans(bans).unwrap();
+        apply(&list, bans).unwrap();
         assert!(list.is_blocked(ip("203.0.113.1")));
     }
 }

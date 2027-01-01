@@ -397,7 +397,8 @@ async fn main() {
         invite_blocklist::spawn_ban_watcher(
             Arc::clone(&state.blocklist),
             PathBuf::from(matches.get_one::<String>("riverctl").unwrap()),
-            bs58::encode(state.room_owner_vk.as_bytes()).into_string(),
+            state.room_owner_vk,
+            state.inviter_signing_key.verifying_key(),
         );
         app = app.merge(routes::get_invite_routes(state));
     } else {

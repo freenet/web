@@ -18,10 +18,12 @@ fn bans_reported_by_riverctl_block_an_address() {
     std::fs::write(&signing_key, [7u8; 32]).unwrap();
     let owner = SigningKey::from_bytes(&[9; 32]).verifying_key();
     let owner = bs58::encode(owner.as_bytes()).into_string();
+    // The member id of the signing key above, as gkapi derives it.
+    let inviter = "EIX22NYC";
 
     std::fs::write(
         dir.join("invite_members.txt"),
-        "AAAAAAAA 203.0.113.1\nBBBBBBBB 203.0.113.1\nCCCCCCCC 203.0.113.2\n",
+        "AAAAAAAA 203.0.113.1\nBBBBBBBB 203.0.113.1\nCCCCCCCC 203.0.113.2\nEEEEEEEE 203.0.113.2\n",
     )
     .unwrap();
     let riverctl = dir.join("riverctl.sh");
@@ -29,10 +31,19 @@ fn bans_reported_by_riverctl_block_an_address() {
         &riverctl,
         format!(
             r#"#!/bin/sh
-[ "$1 $2 $3 $5 $6 $7" = "-f json --config-dir debug bans {owner}" ] || exit 1
+# gkapi must have created the blocklist by now, so that root does not.
+[ -e "${{0%/*}}/invite_blocklist.txt" ] || exit 1
+case "$1 $2 $3 $5 $6 $7" in
+"-f json --config-dir member list {owner}")
+    echo '[{{"member_id":"{inviter}","nickname":"Invite Bot","deputies":["DDDDDDDD"]}}]'
+    exit ;;
+"-f json --config-dir debug bans {owner}") ;;
+*) exit 1 ;;
+esac
 cat <<'END'
 [{{"banned_user_id":"AAAAAAAA","banned_by_id":"DDDDDDDD","banned_at_secs":1784562936,"enforcement":"enforcing"}},
  {{"banned_user_id":"BBBBBBBB","banned_by_id":"DDDDDDDD","banned_at_secs":1800000000,"enforcement":"enforcing"}},
+ {{"banned_user_id":"EEEEEEEE","banned_by_id":"FFFFFFFF","banned_at_secs":1800000000,"enforcement":"enforcing"}},
  {{"banned_user_id":"CCCCCCCC","banned_by_id":"DDDDDDDD","banned_at_secs":1800000000,"enforcement":"enforcing"}}]
 END
 "#
