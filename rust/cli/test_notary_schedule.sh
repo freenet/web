@@ -15,7 +15,9 @@ bad() { echo "FAIL - $1"; fail=$((fail + 1)); }
 check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 same() { cmp -s "$1" "$2"; }
 
-tmp=$(mktemp -d)
+# In /tmp, not $TMPDIR: publish_notary_window.sh refuses a schedule below a
+# directory that others can write to, unless it is sticky like /tmp.
+tmp=$(mktemp -d -p /tmp) || exit 1
 trap 'rm -rf "$tmp"' EXIT
 
 cargo build --release --quiet --manifest-path "$script_dir/Cargo.toml" --bin ghostkey
