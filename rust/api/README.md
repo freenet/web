@@ -27,8 +27,6 @@ git -C ~/code/freenet/web/main worktree add --detach ~/code/scratch/gkapi-deploy
 cd ~/code/scratch/gkapi-deploy/rust && cargo build --release -p ghostkey-api
 strings target/release/ghostkey-api | grep -c payment_claim   # sanity: expect non-zero
 
-# The first deploy of the invite blocklist also needs the journal import under "Invite blocklist".
-
 # 2. stage it next to the live binary, then swap with two adjacent renames
 sudo install -o gkapi -g gkapi -m 755 target/release/ghostkey-api /home/gkapi/bin/ghostkey-api.staged
 STAMP=$(date +%Y%m%d-%H%M%S)
@@ -158,29 +156,11 @@ to, and `banned_invites.txt` the banned accounts already counted. Keep both: the
 old bans and the journal drops old invites, so neither can be rebuilt. All three hold IP
 addresses, so keep their contents out of this repository, issues and the room.
 
-Invites issued by a build without the blocklist are only in the journal. Import them **before**
-the first restart into a build that has it, so that earlier bans are counted first. Run the
-same command again after that restart, for invites issued in between (repeated lines do no
-harm):
+Invites issued by a build without the blocklist are not in `invite_members.txt`, so bans of
+those accounts are not counted.
 
-```bash
-sudo journalctl _SYSTEMD_UNIT=gkapi.service -o json --no-pager | jq -rn '
-  foreach inputs as $entry ({};
-    {rest_of_split_line: .split, split: ($entry._LINE_BREAK != null), text: $entry.MESSAGE};
-    select(.rest_of_split_line | not) | .text | strings
-    | capture("\\A\\[[^] ]+ INFO *\\] Generated invite for IP: (?<ip>[0-9a-fA-F.:]+) member_id=(?<id>[A-Z2-7]{8})\\z")
-    | "\(.id) \(.ip)")' \
-  | sudo -u gkapi tee -a /var/lib/gkapi/invite_members.txt | wc -l
-```
-
-Do not simplify the filter: other endpoints log text that callers send, so a loose match lets
-them forge records. That is why it matches whole messages only, and skips what follows a split:
-journald cuts a line longer than 48 KiB into several messages, and a caller can choose where a
-later one starts.
-
-Within a minute of the restart `banned_invites.txt` should exist. The journal repeats
-`Could not read the room's bans` or `Could not update the invite blocklist` every minute while
-the check fails.
+While the check fails, the journal repeats `Could not read the room's bans` or `Could not update
+the invite blocklist` every minute.
 
 ## Notary keys and the monthly schedule
 
