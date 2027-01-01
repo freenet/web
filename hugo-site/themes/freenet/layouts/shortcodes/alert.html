@@ -35,6 +35,6 @@
 }
 </style>
 
-<div class="alert-box {{ .Get "type" | default "info" }}">
+<div{{ with .Get "id" }} id="{{ . }}"{{ end }} class="alert-box {{ .Get "type" | default "info" }}">
 {{ .Inner | markdownify }}
 </div>

@@ -19,7 +19,7 @@ in the middle.
 
 <div class="cta-row">
   <a href="/quickstart/" class="cta-button">Install Freenet</a>
-  <a href="/try/" class="cta-secondary-btn">Open River in your&nbsp;browser&nbsp;→</a>
+  <a href="/try/" class="cta-secondary-btn">Try Freenet in your&nbsp;browser&nbsp;→</a>
 </div>
 
 </div>
@@ -56,7 +56,7 @@ Freenet apps run in your browser and look like normal websites, but they can't b
 track you, and run peer-to-peer, not on the cloud. The easiest place to start is [River](/river/),
 decentralized group chat with no company in the middle.
 
-[Try River in your browser →](/try/)
+[Try Freenet in your browser →](/try/)
 
 [Learn about River →](/river/)
 
