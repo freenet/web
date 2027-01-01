@@ -226,8 +226,7 @@ To further the goals of the project, Ian Clarke and Steven Starr co-founded The 
 501c3 non-profit in 2001.
 
 In <span id="board-year">2026</span>, The Freenet Project non-profit board of directors consists of
-Ian Clarke, Steven Starr, and Michael Grube. Ian and Steven are actively involved in the day-to-day
-operations of the project.
+Ian Clarke, Steven Starr, and Michael Grube.
 <script>document.getElementById("board-year").textContent=new Date().getFullYear();</script>
 
 # How does Freenet handle harmful content? {#how-does-freenet-handle-harmful-content}
