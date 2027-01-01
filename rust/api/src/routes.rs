@@ -18,6 +18,7 @@ use log::{error, info, warn};
 use serde::{Deserialize, Serialize};
 use stripe::{Client, Currency, PaymentIntent, PaymentIntentId};
 
+use crate::ban_wave::BanWave;
 use crate::delegates::{current_notary, quoted_notary, NOTARY_PERIOD_METADATA_KEY};
 use crate::handle_sign_cert::{
     sign_certificate, CertificateError, SignCertificateRequest, SignCertificateResponse,
@@ -45,6 +46,8 @@ pub struct InviteState {
     pub tor_exits: Arc<TorExitList>,
     /// Addresses refused because accounts they got invites for were banned.
     pub blocklist: Arc<InviteBlocklist>,
+    /// Makes invites scarcer while new accounts are being banned.
+    pub ban_wave: Arc<BanWave>,
     pub room_owner_vk: VerifyingKey,
     pub inviter_signing_key: SigningKey,
     pub room_name: String,
@@ -62,9 +65,10 @@ impl InviteState {
         inviter_signing_key: SigningKey,
         room_name: String,
     ) -> Self {
-        // The blocklist's files live beside the rate-limit file.
+        // The files of the blocklist and the ban wave live beside the rate-limit file.
         let state_dir = rate_limit_file.parent().unwrap_or(FsPath::new(""));
         let blocklist = Arc::new(InviteBlocklist::new(state_dir));
+        let ban_wave = Arc::new(BanWave::new(state_dir));
         let rate_limiter = Arc::new(
             RateLimiter::new(rate_limit_file, 24)
                 .with_max_per_window(invites_per_ip_per_day.unwrap_or(MAX_INVITES_PER_WINDOW)),
@@ -102,14 +106,18 @@ impl InviteState {
         );
         Self {
             rate_limiter,
-            global_bucket: Arc::new(AggregateBucket::new_seeded(
-                global_invites_per_hour.unwrap_or(DEFAULT_GLOBAL_INVITES_PER_HOUR),
-                GLOBAL_WINDOW_MINUTES,
-                recent_ages,
-            )),
+            global_bucket: Arc::new(
+                AggregateBucket::new_seeded(
+                    global_invites_per_hour.unwrap_or(DEFAULT_GLOBAL_INVITES_PER_HOUR),
+                    GLOBAL_WINDOW_MINUTES,
+                    recent_ages,
+                )
+                .with_ban_wave(Arc::clone(&ban_wave)),
+            ),
             pow: Arc::new(PowManager::new(pow_base_difficulty)),
             tor_exits,
             blocklist,
+            ban_wave,
             room_owner_vk,
             inviter_signing_key,
             room_name,
@@ -707,7 +715,10 @@ async fn get_invite_challenge(
         }
     }
 
-    Ok(Json(state.pow.issue(state.global_bucket.current())))
+    Ok(Json(state.pow.issue(
+        state.global_bucket.current(),
+        state.ban_wave.is_active(),
+    )))
 }
 
 async fn create_room_invite(
@@ -963,12 +974,16 @@ mod invite_handler_tests {
         let mut seed = [0u8; 32];
         seed[0] = 7;
         let signing_key = SigningKey::from_bytes(&seed);
+        let ban_wave = Arc::new(BanWave::new(dir.path()));
         InviteState {
             rate_limiter: Arc::new(RateLimiter::new(dir.path().join("rl.json"), 24)),
-            global_bucket: Arc::new(AggregateBucket::new(ceiling, 60)),
+            global_bucket: Arc::new(
+                AggregateBucket::new(ceiling, 60).with_ban_wave(Arc::clone(&ban_wave)),
+            ),
             pow: Arc::new(PowManager::new(4)),
             tor_exits: Arc::new(TorExitList::new(Some(cache))),
             blocklist: Arc::new(InviteBlocklist::new(dir.path())),
+            ban_wave,
             room_owner_vk: signing_key.verifying_key(),
             inviter_signing_key: signing_key,
             room_name: "Test Room".to_string(),
@@ -1022,6 +1037,64 @@ mod invite_handler_tests {
     async fn request(state: &InviteState, ip: &str) -> StatusCode {
         let proof = solve(challenge(state, ip).await.unwrap());
         request_with(state, ip, proof).await
+    }
+
+    #[tokio::test]
+    async fn a_ban_wave_makes_invites_harder_and_fewer() {
+        // 0: no ceiling, except during a wave.
+        for ceiling in [0, 1000] {
+            let dir = tempfile::tempdir().unwrap();
+            let state = state_with(&dir, &["185.220.101.1"], ceiling);
+            let now = chrono::Utc::now().timestamp() as u64;
+            assert_eq!(
+                challenge(&state, "198.51.100.4").await.unwrap().difficulty,
+                4
+            );
+
+            state.ban_wave.update(vec![now; 5], now).unwrap();
+            assert_eq!(
+                challenge(&state, "198.51.100.4").await.unwrap().difficulty,
+                22
+            );
+            // One proof from before the wave, and then the hour's 30 invites.
+            let spare = solve(state.pow.issue(0, false).challenge);
+            for _ in 0..30 {
+                assert!(state.global_bucket.try_acquire());
+            }
+            let refused = StatusCode::TOO_MANY_REQUESTS;
+            assert_eq!(
+                challenge(&state, "198.51.100.4").await.unwrap_err(),
+                refused
+            );
+            assert_eq!(request_with(&state, "198.51.100.4", spare).await, refused);
+
+            state.ban_wave.update(vec![], now).unwrap();
+            assert_eq!(request(&state, "198.51.100.4").await, StatusCode::OK);
+        }
+    }
+
+    /// The service as `main` sets it up, restarted during a wave.
+    #[tokio::test]
+    async fn a_ban_wave_holds_through_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let exits = dir.path().join("exits.txt");
+        std::fs::write(&exits, "185.220.101.1").unwrap();
+        let ends = chrono::Utc::now().timestamp() + 600;
+        std::fs::write(dir.path().join("ban_wave_ends.txt"), ends.to_string()).unwrap();
+        let key = SigningKey::from_bytes(&[7; 32]);
+        let state = InviteState::new(
+            dir.path().join("rl.json"),
+            Some(exits),
+            Some(1000),
+            None,
+            16,
+            key.verifying_key(),
+            key,
+            "Test Room".to_string(),
+        );
+        assert_eq!(state.global_bucket.limit(), 30);
+        let challenge = challenge(&state, "198.51.100.4").await.unwrap();
+        assert_eq!(challenge.difficulty, 22);
     }
 
     /// Same as `challenge`/`request_with`, but arriving the way production
@@ -1202,9 +1275,14 @@ mod invite_handler_tests {
         assert_eq!(request(&state, "2001:db8:1:2::5").await, StatusCode::OK);
 
         let recorded = std::fs::read_to_string(dir.path().join("invite_members.txt")).unwrap();
-        let (member_id, address) = recorded.trim_end().split_once(' ').unwrap();
+        let fields: Vec<_> = recorded.split_whitespace().collect();
+        let [member_id, address, time] = fields[..] else {
+            panic!("{recorded}");
+        };
         assert_eq!(member_id.len(), 8);
         assert_eq!(address, "2001:db8:1:2::");
+        let age = chrono::Utc::now().timestamp() - time.parse::<i64>().unwrap();
+        assert!((0..60).contains(&age), "{recorded}");
     }
 
     #[tokio::test]
@@ -1265,7 +1343,12 @@ mod invite_handler_tests {
             RateLimiter::new(dir.path().join("configured.json"), 24).with_max_per_window(limit),
         );
         // Taken while the allowance remains, to reach create's own refusal.
-        let spare_proof = solve(state.pow.issue(state.global_bucket.current()).challenge);
+        let spare_proof = solve(
+            state
+                .pow
+                .issue(state.global_bucket.current(), false)
+                .challenge,
+        );
 
         for i in 0..limit {
             assert_eq!(
@@ -1313,7 +1396,12 @@ mod invite_handler_tests {
         for _ in 0..MAX_INVITES_PER_WINDOW {
             assert_eq!(request(&state, "203.0.113.1").await, StatusCode::OK);
         }
-        let proof = solve(state.pow.issue(state.global_bucket.current()).challenge);
+        let proof = solve(
+            state
+                .pow
+                .issue(state.global_bucket.current(), false)
+                .challenge,
+        );
         assert_eq!(
             request_with(&state, "203.0.113.1", proof).await,
             StatusCode::TOO_MANY_REQUESTS

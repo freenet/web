@@ -21,11 +21,22 @@ fn bans_reported_by_riverctl_block_an_address() {
     // The member id of the signing key above, as gkapi derives it.
     let inviter = "EIX22NYC";
 
-    std::fs::write(
-        dir.join("invite_members.txt"),
-        "AAAAAAAA 203.0.113.1\nBBBBBBBB 203.0.113.1\nCCCCCCCC 203.0.113.2\nEEEEEEEE 203.0.113.2\n",
-    )
-    .unwrap();
+    let mut members =
+        "AAAAAAAA 203.0.113.1\nBBBBBBBB 203.0.113.1\nCCCCCCCC 203.0.113.2\nEEEEEEEE 203.0.113.2\n"
+            .to_string();
+    // Five accounts invited and banned just now, which also starts a ban wave.
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let mut new_bans = String::new();
+    for i in 1..=5 {
+        members.push_str(&format!("NEW{i} 198.51.100.{i} {now}\n"));
+        new_bans.push_str(&format!(
+            r#"{{"banned_user_id":"NEW{i}","banned_by_id":"DDDDDDDD","banned_at_secs":{now},"enforcement":"enforcing"}},"#
+        ));
+    }
+    std::fs::write(dir.join("invite_members.txt"), members).unwrap();
     let riverctl = dir.join("riverctl.sh");
     std::fs::write(
         &riverctl,
@@ -41,7 +52,8 @@ case "$1 $2 $3 $5 $6 $7" in
 *) exit 1 ;;
 esac
 cat <<'END'
-[{{"banned_user_id":"AAAAAAAA","banned_by_id":"DDDDDDDD","banned_at_secs":1784562936,"enforcement":"enforcing"}},
+[{new_bans}
+ {{"banned_user_id":"AAAAAAAA","banned_by_id":"DDDDDDDD","banned_at_secs":1784562936,"enforcement":"enforcing"}},
  {{"banned_user_id":"BBBBBBBB","banned_by_id":"DDDDDDDD","banned_at_secs":1800000000,"enforcement":"enforcing"}},
  {{"banned_user_id":"EEEEEEEE","banned_by_id":"FFFFFFFF","banned_at_secs":1800000000,"enforcement":"enforcing"}},
  {{"banned_user_id":"CCCCCCCC","banned_by_id":"DDDDDDDD","banned_at_secs":1800000000,"enforcement":"enforcing"}}]
@@ -80,4 +92,5 @@ END
         blocklist,
         "203.0.113.1 # banned accounts: AAAAAAAA BBBBBBBB\n"
     );
+    assert!(dir.join("ban_wave_started.txt").exists());
 }
