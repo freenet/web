@@ -1,22 +1,44 @@
 ---
 title: "Try Freenet in your browser"
-description: "Try Freenet in your browser with no install: open River, a peer-to-peer group chat app, and join the live Freenet Official room."
+description: "Open any public Freenet site in your browser, with no install. Chat on River, explore Atlas, or point your own domain at a Freenet site."
 date: 2026-07-07
 draft: false
 ---
 
-Try Freenet right now, no install. This opens **River**, a group chat app that runs as a
-peer-to-peer Freenet contract, and drops you into the live **Freenet Official** room where the
-project's developers and users talk. No account, no download.
+Freenet sites normally open through a peer running on your own computer. If you don't have one yet,
+**web.freenet.org** lets you open them in any browser, using a peer we run. It works for any public
+Freenet site, with no account and no download.
 
-{{< alert type="warning" >}} **You're using our peer, not your own.** Everything else here is the
-real thing: the real River app, the real Freenet network, the same room people running their own
-peers are in. The one difference is that the peer talking to the network is one we host, so your
-keys live with us. They're encrypted with your access key, so while you're not using it even we
-can't read them. [Install your own peer](/quickstart/) anytime and export your data to it in one
-click. {{< /alert >}}
+## Start with a conversation
+
+River is group chat that runs on Freenet. This button takes you to the live Freenet Official room,
+where the project's developers and users talk.
+
+Your keys are stored encrypted on our peer. [What that means](#our-peer)
 
 {{< river-invite-button room="Freenet Official" base="https://web.freenet.org/v1/contract/web/raAqMhMG7KUpXBU2SxgCQ3Vh4PYjttxdSWd9ftV7RLv/" hosted="true" >}}
+
+## Explore other sites
+
+- **[Atlas](https://atlas.freenet.org/)**: search and browse what's on Freenet. Start here to find
+  more sites.
+- **[Delta](https://web.freenet.org/v1/contract/web/EqJ5YpEEV3XLqEvKWLQHFhGAac2qXzSUoE6k2zbdnXBr/)**:
+  create and publish your own site.
+
+**Have a site's key?** Open it at `web.freenet.org/v1/contract/web/<key>/`.
+
+## These addresses are ordinary domains
+
+atlas.freenet.org is an ordinary domain name pointed at a site on Freenet. You can do the same with
+a domain you own: two DNS records, no server to run.
+[Use your own domain](/build/manual/custom-domains/)
+
+{{< alert type="warning" id="our-peer" >}} **You're using our peer, not your own.** Everything else
+here is the real thing: the real apps, on the real Freenet network. The one difference is that the
+peer talking to the network is one we host, so your keys live with us. They're encrypted with your
+access key, so while you're not using it even we can't read them.
+[Install your own peer](/quickstart/) anytime and export your data to it in one click.
+{{< /alert >}}
 
 ## Ready to run your own peer?
 

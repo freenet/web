@@ -119,5 +119,14 @@ for (const [page, search, origin] of cases) {
     console.error(`FAIL ${page} ${search || "(no query)"}: opens ${got}, want ${want}`);
   }
 }
+
+// Each hostname gives a visitor a separate account on our peer, and "Move to my
+// peer" moves one account. So /try/ opens River and Delta on web.freenet.org only.
+for (const host of ["river.freenet.org", "delta.freenet.org"]) {
+  if (read(TRY).includes(host)) {
+    failures++;
+    console.error(`FAIL ${TRY} names ${host}: open that app through web.freenet.org`);
+  }
+}
 if (failures) process.exit(1);
 console.log(`ok: ${cases.length} invitation button cases`);

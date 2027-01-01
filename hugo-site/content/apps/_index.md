@@ -35,14 +35,14 @@ Decentralized website builder and publishing platform. Author and publish sites
 that live across the peer-to-peer network with no hosting bills and no
 take-down vector.
 
-→ [github.com/freenet/delta](https://github.com/freenet/delta)
+→ [Open Delta](https://delta.freenet.org/) · [github.com/freenet/delta](https://github.com/freenet/delta)
 
 ### Atlas {#atlas}
 
 Decentralized discovery layer: a framework for publishing signed metadata about
 Freenet content and building competing, pluralistic search, recommendation, and
 curation systems on top. A first version is live on Freenet and serves the
-directory at [web.freenet.org](https://web.freenet.org).
+directory at [atlas.freenet.org](https://atlas.freenet.org/).
 
 {{< app-screenshot light="/images/apps/atlas.png" alt="Atlas decentralized discovery UI" >}}
 
