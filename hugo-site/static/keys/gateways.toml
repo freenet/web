@@ -1,7 +1,7 @@
 # Freenet bootstrap gateways.
 #
 # Names are ROLE-based (gwN.freenet.org), deliberately not machine-based. A
-# gateway can then move host with a DNS change and nothing else — the churn that
+# gateway can then move host with a DNS change and nothing else, the churn that
 # migrating off AWS in August 2026 had to pay for.
 #
 # Peers re-fetch this file at every startup, so changes here take effect as peers
@@ -9,9 +9,18 @@
 # their DNS records alive for a while yet, because a peer holding an older copy
 # of this file still resolves them.
 
-# gw1 — primary gateway.
+# This file is SIGNED. Nodes ignore it unless gateways.toml.sigset beside it is a
+# valid signature over these exact bytes, so after ANY edit, comments included,
+# sign it again. How: "Signing the gateway list" in docs/RELEASING.md of
+# freenet/freenet-core.
+#
+# `key` is the gateway's X25519 public key. `public_key` is a file with the same
+# key, for nodes from before the list was signed: they ignore `key`.
+
+# gw1: primary gateway.
 [[gateways]]
 public_key = "keys/public.nova.gw.pem"
+key = "25836988b1d2449f7971a3c553dc896619a170d9c6ad46e75c2443778d70585a"
 
 [gateways.address]
 hostname = "gw1.freenet.org:31337"
@@ -28,6 +37,7 @@ hostname = "gw1.freenet.org:31337"
 # gw1 stays unmarked as the comparison. To roll back, remove the line.
 [[gateways]]
 public_key = "keys/public.gw2.pem"
+key = "a7e93b2b0f6c353a66a115b618547bcb739353f4640f1431cae91833beaf690c"
 native = true
 
 [gateways.address]
@@ -37,6 +47,7 @@ hostname = "gw2.freenet.org:31338"
 # that bootstrap survives the loss of either. Added 2026-11-08.
 [[gateways]]
 public_key = "keys/public.gw3.pem"
+key = "0d4a65d85b0772d46878668ecbad74332aa599dbea947969eb6c99def5adbb62"
 
 [gateways.address]
 hostname = "gw3.freenet.org:31336"

@@ -1,1 +1,4 @@
 *.pdf binary
+# Signed: one changed byte, even a line ending, makes nodes ignore the list.
+hugo-site/static/keys/gateways.toml -text
+hugo-site/static/keys/gateways.toml.sigset binary

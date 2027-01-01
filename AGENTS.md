@@ -67,6 +67,22 @@ run it before their Hugo builds; the committed copies under
 contract mirror picks up a new release at its next publish). Do not edit
 the installers here: change `scripts/` in freenet-core and release.
 
+### The gateway list (signed)
+Nodes find the network through `hugo-site/static/keys/gateways.toml`, and ignore it
+unless `gateways.toml.sigset` beside it is a valid signature over its exact bytes.
+**Any edit of `gateways.toml`, comments and formatting included, needs a new
+signature in the same PR.** How to get one:
+["Signing the gateway list"](https://github.com/freenet/freenet-core/blob/main/docs/RELEASING.md#signing-the-gateway-list-6565)
+in freenet-core. Each gateway's key is there twice, as `key` in the list and in the
+`public_key` file that older nodes read; change both together.
+```bash
+bash scripts/check-gateway-list.sh <freenet-core checkout>       # signature and key files
+bash scripts/test-check-gateway-list.sh <freenet-core checkout>  # its tests
+```
+`deploy.yml` runs both against freenet-core `main`, on pull requests and before every
+deploy. So when freenet-core replaces the signing key, nothing on the site deploys
+until the list is signed with the new key: do that as soon as the new key set merges.
+
 ### Linting & Formatting
 ```bash
 cargo fmt --all
