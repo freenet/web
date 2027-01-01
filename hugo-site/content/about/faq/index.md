@@ -211,6 +211,10 @@ Developers are free to build alternative naming systems on Freenet, each with it
 allocating names and resolving disputes, without requiring everyone on the network to adopt the same
 system.
 
+You can also [serve a Freenet web app from your own domain](/build/manual/custom-domains/). This
+goes through a centralized web proxy that we run, so visitors using your domain depend on our
+server. The app itself remains on Freenet and can be reached without your domain or our proxy.
+
 # Who is behind Freenet? {#who-is-behind-freenet}
 
 Freenet was started by Ian Clarke in 1999 and grew out of his undergraduate [paper](/pdf/DDISRS.pdf)
