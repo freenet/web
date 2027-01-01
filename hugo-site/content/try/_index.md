@@ -22,7 +22,8 @@ Your keys are stored encrypted on our peer. [What that means](#our-peer)
 
 - **[Atlas](https://atlas.freenet.org/)**: search and browse what's on Freenet. Start here to find
   more sites.
-- **[Delta](https://delta.freenet.org/)**: create and publish your own site.
+- **[Delta](https://web.freenet.org/v1/contract/web/EqJ5YpEEV3XLqEvKWLQHFhGAac2qXzSUoE6k2zbdnXBr/)**:
+  create and publish your own site.
 
 **Have a site's key?** Open it at `web.freenet.org/v1/contract/web/<key>/`.
 
