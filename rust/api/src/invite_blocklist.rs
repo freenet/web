@@ -936,7 +936,8 @@ mod tests {
     fn blocked_subnet_expires_and_one_more_ban_blocks_it_again() {
         let (dir, list) = recorded_bans("A1 203.0.113.1\nA2 203.0.113.2\nA3 203.0.113.3\n");
         let path = dir.path().join("invite_blocklist.txt");
-        fs::write(&path, "192.0.2.7 # by hand\n").unwrap();
+        let by_hand = "192.0.2.7 # by hand\n198.51.100.0/24 until=2030-01-01T00:00:00Z\n";
+        fs::write(&path, by_hand).unwrap();
         for id in ["A4", "A5", "A6"] {
             list.record_invite(id, ip("203.0.113.4")).unwrap();
         }
@@ -966,7 +967,7 @@ mod tests {
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
             format!(
-                "192.0.2.7 # by hand\n\
+                "{by_hand}\
                  203.0.113.4 # banned accounts: A4 A5\n\
                  203.0.113.0/24 until={} # banned accounts: A1 A2 A3 A4 A5\n",
                 format_time(third_end)
@@ -1039,7 +1040,10 @@ mod tests {
         let path = dir.path().join("invite_blocklist.txt");
         let text = "203.0.113.0/24 # for good\n\
                     198.51.100.7 until=2027-01-02T00:00:00-06:00 # midnight CT\n\
-                    192.0.2.1 until=tomorrow\n";
+                    192.0.2.1 until=tomorrow\n\
+                    192.0.2.1 until=1969-12-31T23:59:59Z\n\
+                    192.0.2.1 2030-01-01T00:00:00Z\n\
+                    192.0.2.1 until=2030-01-01T00:00:00Z extra\n";
         fs::write(&path, text).unwrap();
         // 2027-01-02 06:00 UTC.
         let end = 1_798_869_600;
@@ -1048,9 +1052,32 @@ mod tests {
         assert!(!list.is_blocked_at(ip("192.0.2.1"), NEW));
         assert!(list.is_blocked_at(ip("203.0.113.9"), FOREVER - 1));
 
+        // The README says to search the log for an entry as written here.
+        let logged = |address| list.find_at(ip(address), NEW).unwrap().to_string();
+        assert_eq!(logged("203.0.113.9"), "203.0.113.0/24");
+        assert_eq!(
+            logged("198.51.100.7"),
+            format!("198.51.100.7/32 until={}", format_time(end))
+        );
+
         // A subnet blocked for good gets no temporary entry.
         apply(&list, vec![]).unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), text);
+    }
+
+    /// As when the list was saved by an editor run as root.
+    #[test]
+    fn read_only_list_is_kept_at_startup_and_can_be_added_to() {
+        use std::os::unix::fs::PermissionsExt;
+        let (dir, list) = setup();
+        let path = dir.path().join("invite_blocklist.txt");
+        fs::write(&path, "198.51.100.7\n").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
+        list.create_file().unwrap();
+        assert!(list.is_blocked(ip("198.51.100.7")));
+        apply(&list, vec![ban("A1", NEW), ban("A2", NEW)]).unwrap();
+        assert!(list.is_blocked(ip("198.51.100.7")));
+        assert!(list.is_blocked(ip("203.0.113.1")));
     }
 
     #[test]
