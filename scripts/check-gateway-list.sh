@@ -37,10 +37,10 @@ import pathlib, sys, tomllib
 keys = pathlib.Path(sys.argv[1])
 bad = 0
 for gw in tomllib.loads((keys / "gateways.toml").read_text())["gateways"]:
-    path = gw["public_key"]
+    path, address = gw["public_key"], gw["address"]
     file = keys / pathlib.PurePosixPath(path).name
     if path != f"keys/{file.name}" or not file.is_file() or file.read_text().strip() != gw.get("key"):
-        print(f"::error title=Gateway key mismatch::{path} does not hold the key that gateways.toml lists for {gw['address']}")
+        print(f"::error title=Gateway key mismatch::{path} does not hold the key that gateways.toml lists for {address}")
         bad = 1
 sys.exit(bad)
 PY

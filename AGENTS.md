@@ -80,8 +80,11 @@ bash scripts/check-gateway-list.sh <freenet-core checkout>       # signature and
 bash scripts/test-check-gateway-list.sh <freenet-core checkout>  # its tests
 ```
 `deploy.yml` runs both against freenet-core `main`, on pull requests and before every
-deploy. So when freenet-core replaces the signing key, nothing on the site deploys
-until the list is signed with the new key: do that as soon as the new key set merges.
+deploy. So the whole site stops deploying if the verifier does not build there, or
+between the merge of a new signing key and the new signature, which freenet-core asks
+for just before the release with that key. To deploy meanwhile, set the repository
+variable `SKIP_GATEWAY_LIST_CHECK` to `true`, leave the list alone, and delete the
+variable afterwards.
 
 ### Linting & Formatting
 ```bash

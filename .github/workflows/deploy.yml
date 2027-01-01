@@ -207,8 +207,16 @@ jobs:
         with:
           python-version: '3.12'
 
+      # The repository variable is for when freenet-core main cannot be checked
+      # against (see "The gateway list" in AGENTS.md).
       - name: Check the signed gateway list
+        env:
+          SKIP_GATEWAY_LIST_CHECK: ${{ vars.SKIP_GATEWAY_LIST_CHECK }}
         run: |
+          if [ "$SKIP_GATEWAY_LIST_CHECK" = true ]; then
+            echo "::warning title=Gateway list not checked::SKIP_GATEWAY_LIST_CHECK is set. Delete that repository variable as soon as the check can pass."
+            exit 0
+          fi
           bash scripts/check-gateway-list.sh freenet-core hugo-site/public/keys
           bash scripts/test-check-gateway-list.sh freenet-core
 
