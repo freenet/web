@@ -1137,6 +1137,7 @@ dependencies = [
  "ghostkey_lib",
  "hex",
  "hmac 0.12.1",
+ "ipnet",
  "log",
  "rand 0.8.8",
  "rand_core 0.6.4",

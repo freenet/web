@@ -37,6 +37,12 @@ fn bans_reported_by_riverctl_block_an_address() {
         ));
     }
     std::fs::write(dir.join("invite_members.txt"), members).unwrap();
+    // Bans counted by a build that did not block subnets.
+    std::fs::write(
+        dir.join("banned_invites.txt"),
+        "OLD1 192.0.2.1\nOLD2 192.0.2.2\nOLD3 192.0.2.3\n",
+    )
+    .unwrap();
     let riverctl = dir.join("riverctl.sh");
     std::fs::write(
         &riverctl,
@@ -81,16 +87,33 @@ END
 
     // banned_invites.txt is written last.
     let deadline = Instant::now() + Duration::from_secs(30);
-    while !dir.join("banned_invites.txt").exists() && Instant::now() < deadline {
+    while !std::fs::read_to_string(dir.join("banned_invites.txt"))
+        .unwrap()
+        .contains("AAAAAAAA")
+        && Instant::now() < deadline
+    {
         std::thread::sleep(Duration::from_millis(20));
     }
     child.kill().unwrap();
     child.wait().unwrap();
 
     let blocklist = std::fs::read_to_string(dir.join("invite_blocklist.txt")).unwrap_or_default();
+    let mut lines = blocklist.lines();
     assert_eq!(
-        blocklist,
-        "203.0.113.1 # banned accounts: AAAAAAAA BBBBBBBB\n"
+        lines.next(),
+        Some("203.0.113.1 # banned accounts: AAAAAAAA BBBBBBBB")
     );
+    for (subnet, accounts) in [
+        ("192.0.2.0/24", "OLD1 OLD2 OLD3"),
+        ("198.51.100.0/24", "NEW1 NEW2 NEW3 NEW4 NEW5"),
+    ] {
+        let (entry, comment) = lines.next().unwrap().split_once(" # ").unwrap();
+        assert_eq!(comment, format!("banned accounts: {accounts}"));
+        let until = entry.strip_prefix(&format!("{subnet} until=")).unwrap();
+        let until = chrono::DateTime::parse_from_rfc3339(until).unwrap();
+        let hours = (until.timestamp() - now as i64) as f64 / 3600.0;
+        assert!((48.0..48.1).contains(&hours), "{entry}");
+    }
+    assert_eq!(lines.next(), None);
     assert!(dir.join("ban_wave_started.txt").exists());
 }

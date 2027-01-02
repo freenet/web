@@ -662,8 +662,10 @@ fn check_invite_network(
             None,
         ));
     }
-    if state.blocklist.is_blocked(client_ip) {
-        warn!("Invite request refused from blocked IP: {}", client_ip);
+    if let Some(entry) = state.blocklist.find(client_ip) {
+        // The client is not told when a temporary entry ends: that would tell
+        // whoever caused it when to come back.
+        warn!("Invite request refused from blocked IP: {client_ip} (blocked by {entry})");
         return Err(invite_error(
             StatusCode::FORBIDDEN,
             "Invitations are not available from this network.",
@@ -1266,6 +1268,22 @@ mod invite_handler_tests {
         );
         assert_eq!(state.global_bucket.current(), 0);
         assert_eq!(request(&state, "203.0.113.2").await, StatusCode::OK);
+
+        let time = |hours| (chrono::Utc::now() + chrono::Duration::hours(hours)).to_rfc3339();
+        std::fs::write(
+            dir.path().join("invite_blocklist.txt"),
+            format!(
+                "203.0.113.0/24 until={}\n203.0.114.0/24 until={}\n",
+                time(1),
+                time(-1)
+            ),
+        )
+        .unwrap();
+        assert_eq!(
+            challenge(&state, "203.0.113.3").await.unwrap_err(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(request(&state, "203.0.114.3").await, StatusCode::OK);
     }
 
     #[tokio::test]
