@@ -147,18 +147,30 @@ to 2027-01-01 11:30 CT are counted, but only a later one can add an address.
 The whole subnet (an IPv4 /24 or an IPv6 /48) is refused for 48 hours once 2 different
 addresses in it have banned accounts, because one person can move between the addresses of a
 VPN or a hosting company. Several bans from one address count as one, and an
-IPv6 /64 is one address here. The bans can be any time apart and are never forgotten, so after
-that every further ban in the subnet refuses it until 48 hours after that ban. Bans counted by
-an earlier build count too: the first check after an upgrade from one that wanted 3 addresses,
+IPv6 /64 is one address here. The bans can be any time apart and are never forgotten, so once the
+48 hours are over, one more ban in the subnet refuses it until 48 hours after that ban. Bans
+counted by an earlier build count too: the first check after an upgrade from one that wanted 3 addresses,
 or did not block subnets, refuses every subnet that now has enough for 48 hours.
 
 A whole VPN provider is refused for 48 hours when an account invited from one of its
 addresses is banned and its addresses with banned accounts then are at least 3, or lie in at
 least 2 subnets. This stops someone who moves to another range of the same VPN. The bans can be
-any time apart. Once a provider has been blocked, every further ban in it refuses it until 48
+any time apart. Once such a block has ended, one more ban in the provider refuses it until 48
 hours after that ban. A provider without a new ban is never blocked. A ban in a range that
 several VPNs use counts for none of them, because it does not show which one it was; the subnet
 rule still applies there. See [VPN ranges](#vpn-ranges).
+
+**A ban of an account whose address was already blocked when it was banned does not count**,
+neither here nor for [ban waves](#ban-waves). River-moderator can ban newcomers because their
+address is blocked, and if those bans counted, every block would renew itself and grow. River does
+not say why an account was banned, so this also holds for real spam from a blocked range: it does
+not block its address for good, renew the block, count towards blocking its VPN or help to start a
+ban wave. The journal says `The ban of ... does not count`.
+
+gkapi decides this once, when it first sees the ban, by the entries then on the list whose `until`
+is later than the ban. The list does not say when an entry was added. So if you block an address by
+hand after a ban there but before gkapi has seen that ban (normally within a minute), the ban does
+not count. If you remove an entry in that time, it does.
 
 A blocked subnet or VPN also refuses everyone else who uses it. To see whom an entry has
 refused, search the journal for `blocked by 192.0.2.0/24` or `blocked by vpn:mozilla`. Lifting a ban in the room does not lift the
@@ -185,7 +197,8 @@ while the file is missing, the list last read stays in force.
 
 Two more files there feed the list. `invite_members.txt` records the address each invite went
 to and when, and `banned_invites.txt` the banned accounts already counted, with a `subnet` line
-for each subnet already acted on and a `vpn` line for each VPN blocked before. Keep both: the
+for each subnet already acted on, a `vpn` line for each VPN blocked before, and a `counts` or
+`ignored` line for each ban, saying whether it counts. Keep both: the
 room drops old bans and the journal drops old invites, so neither can be rebuilt. All three hold
 IP addresses, so keep their contents out of this repository, issues and the room.
 
@@ -194,6 +207,10 @@ those accounts are not counted.
 
 While the check fails, the journal repeats `Could not read the room's bans` or `Could not update
 the invite blocklist` every minute.
+
+A build that counts every ban skips the `counts` and `ignored` lines. After a rollback to one, it
+counts the ignored bans that are still in the room, so first turn off the removal of newcomers from
+blocked addresses in river-moderator.
 
 A build without subnet blocking logs each range and each entry with a time as `not an IP
 address` and does not block it, so rolling back to one lifts every subnet block. In the same

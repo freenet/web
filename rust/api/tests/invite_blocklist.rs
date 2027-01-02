@@ -101,7 +101,7 @@ END
     let deadline = Instant::now() + Duration::from_secs(30);
     while !std::fs::read_to_string(dir.join("banned_invites.txt"))
         .unwrap()
-        .contains("AAAAAAAA")
+        .contains("AAAAAAAA 203.0.113.1")
         && Instant::now() < deadline
     {
         std::thread::sleep(Duration::from_millis(20));
