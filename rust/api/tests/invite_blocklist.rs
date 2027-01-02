@@ -97,7 +97,7 @@ END
         .spawn()
         .expect("failed to spawn ghostkey-api");
 
-    // banned_invites.txt is written last.
+    // The counted bans are written last.
     let deadline = Instant::now() + Duration::from_secs(30);
     while !std::fs::read_to_string(dir.join("banned_invites.txt"))
         .unwrap()

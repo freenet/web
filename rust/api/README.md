@@ -163,14 +163,15 @@ rule still applies there. See [VPN ranges](#vpn-ranges).
 **A ban of an account whose address was already blocked when it was banned does not count**,
 neither here nor for [ban waves](#ban-waves). River-moderator can ban newcomers because their
 address is blocked, and if those bans counted, every block would renew itself and grow. River does
-not say why an account was banned, so this also holds for real spam from a blocked range: it does
-not block its address for good, renew the block, count towards blocking its VPN or help to start a
-ban wave. The journal says `The ban of ... does not count`.
+not say why an account was banned, so this also holds for real spam from a blocked address or range:
+it does not block its address for good, renew the block, count towards blocking its VPN, or start or
+prolong a ban wave. The journal says `The ban of ... does not count`.
 
 gkapi decides this once, when it first sees the ban, by the entries then on the list whose `until`
-is later than the ban. The list does not say when an entry was added. So if you block an address by
-hand after a ban there but before gkapi has seen that ban (normally within a minute), the ban does
-not count. If you remove an entry in that time, it does.
+is later than the ban. The list does not say when an entry was added. So if an address is
+blocked, by you or by gkapi, after a ban there but before gkapi has seen that ban (normally within a
+minute), the ban does not count. If you remove an entry in that time, it does. While the list cannot
+be read, gkapi waits and decides nothing.
 
 A blocked subnet or VPN also refuses everyone else who uses it. To see whom an entry has
 refused, search the journal for `blocked by 192.0.2.0/24` or `blocked by vpn:mozilla`. Lifting a ban in the room does not lift the
@@ -198,7 +199,7 @@ while the file is missing, the list last read stays in force.
 Two more files there feed the list. `invite_members.txt` records the address each invite went
 to and when, and `banned_invites.txt` the banned accounts already counted, with a `subnet` line
 for each subnet already acted on, a `vpn` line for each VPN blocked before, and a `counts` or
-`ignored` line for each ban, saying whether it counts. Keep both: the
+`ignored` line for each account whose ban was judged as above. Keep both: the
 room drops old bans and the journal drops old invites, so neither can be rebuilt. All three hold
 IP addresses, so keep their contents out of this repository, issues and the room.
 

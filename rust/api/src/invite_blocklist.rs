@@ -76,7 +76,7 @@ const SUBNET_BLOCK_SECS: u64 = 48 * 60 * 60;
 
 /// Subnets, and addresses, with banned accounts that put the whole VPN they belong
 /// to on the blocklist. Two addresses in one subnet block that subnet, so a third
-/// there counts only if it was banned before that block or after it.
+/// there counts only if gkapi saw its ban before that block or it came after it.
 const SUBNETS_TO_BLOCK_VPN: usize = 2;
 const ADDRESSES_TO_BLOCK_VPN: usize = 3;
 
@@ -308,27 +308,31 @@ impl InviteBlocklist {
 
     fn find_at(&self, ip: IpAddr, now: u64) -> Option<Entry> {
         let mut loaded = self.loaded.lock().unwrap_or_else(PoisonError::into_inner);
-        self.reload(&mut loaded);
+        let _ = self.reload(&mut loaded);
         loaded.find(&ip.to_canonical().into(), now, &self.vpns)
     }
 
     /// Read the file again. If that fails, or the file is gone (some editors
-    /// move it aside while saving), the last list read stays in force.
-    fn reload(&self, loaded: &mut Loaded) {
+    /// move it aside while saving), the last list read stays in force. Only a
+    /// failure to read it is returned as an error.
+    fn reload(&self, loaded: &mut Loaded) -> io::Result<()> {
         let text = match fs::read_to_string(&self.blocklist_path) {
             Ok(text) => text,
-            Err(e) if e.kind() == ErrorKind::NotFound && loaded.entries.is_empty() => return,
+            Err(e) if e.kind() == ErrorKind::NotFound && loaded.entries.is_empty() => return Ok(()),
             Err(e) => {
                 error!(
                     "Cannot read {}: {e}; still blocking the {} entries last read",
                     self.blocklist_path.display(),
                     loaded.entries.len()
                 );
-                return;
+                return match e.kind() {
+                    ErrorKind::NotFound => Ok(()),
+                    _ => Err(e),
+                };
             }
         };
         if text == loaded.text {
-            return;
+            return Ok(());
         }
         loaded.entries.clear();
         for (index, line) in text.lines().enumerate() {
@@ -358,6 +362,7 @@ impl InviteBlocklist {
         }
         info!("Invite blocklist: {} entries", loaded.entries.len());
         loaded.text = text;
+        Ok(())
     }
 
     /// Remember which address an invite went to.
@@ -395,7 +400,8 @@ impl InviteBlocklist {
         }
 
         let mut loaded = self.loaded.lock().unwrap_or_else(PoisonError::into_inner);
-        self.reload(&mut loaded);
+        // A verdict is final, so an old list will not do.
+        self.reload(&mut loaded)?;
         let mut verdicts = String::new();
         for (id, banned_at) in new {
             let Some(address) = members.get(id) else {
@@ -484,7 +490,7 @@ impl InviteBlocklist {
         }
 
         let mut loaded = self.loaded.lock().unwrap_or_else(PoisonError::into_inner);
-        self.reload(&mut loaded);
+        self.reload(&mut loaded)?;
 
         // Two moderators can ban one account: the first ban is the one counted.
         bans.sort_by_key(|ban| ban.banned_at_secs);
@@ -602,7 +608,7 @@ impl InviteBlocklist {
         if !additions.is_empty() {
             self.update_file(&loaded.text, &renewed, &additions)?;
             // So that the additions stay in force if the file goes missing.
-            self.reload(&mut loaded);
+            let _ = self.reload(&mut loaded);
         }
         drop(loaded);
         if !newly_counted.is_empty() {
@@ -1126,8 +1132,10 @@ mod tests {
             assert!(!list.is_blocked_at(ip(address), NEW), "{address}");
         }
 
-        // An address inside a range on the list is not added as well.
+        // An address inside a range on the list is not added as well. Its bans
+        // were judged before the range was listed, or they would not count.
         let before = fs::read_to_string(&path).unwrap();
+        fs::write(&list.banned_path, "counts A1\ncounts A2\n").unwrap();
         apply(&list, vec![ban("A1", NEW), ban("A2", NEW)]).unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), before);
     }
@@ -1404,7 +1412,8 @@ mod tests {
         fs::write(&path, text).unwrap();
         assert!(list.is_blocked_at(ip("::ffff:203.0.112.9"), FOREVER - 1));
         assert!(!list.is_blocked_at(ip("198.51.100.9"), NEW));
-        // It needs no temporary entry then.
+        // It needs no temporary entry then, even for a ban that counts.
+        append(&list.banned_path, "counts A2\n").unwrap();
         invite_and_ban(&list, "A2", "203.0.114.1", NEW);
         assert_eq!(fs::read_to_string(&path).unwrap(), text);
 
@@ -1454,6 +1463,65 @@ mod tests {
             let counted = read_members(&list.banned_path).unwrap();
             assert_eq!(counted.len(), 2, "{entry}");
         }
+    }
+
+    /// Neither may anyone else settle what a later ban by a moderator is worth.
+    #[test]
+    fn only_moderators_bans_are_judged() {
+        let (_dir, list) = setup();
+        fs::write(&list.blocklist_path, "203.0.113.1\n").unwrap();
+        let mut bans = vec![ban("A1", NEW), ban("A2", NEW), ban("B1", NEW)];
+        bans[0].banned_by_id = "MEMBER".to_string();
+        bans[1].enforcement = "inert".to_string();
+        bans[2].banned_by_id = "MEMBER".to_string();
+        apply(&list, bans).unwrap();
+        assert_eq!(read_or_empty(&list.banned_path).unwrap(), "");
+    }
+
+    #[test]
+    fn bans_counted_before_their_address_was_blocked_still_count() {
+        let (dir, list) = recorded_bans("");
+        let mut bans = Vec::new();
+        let mut counted = String::new();
+        for id in ["A1", "A2", "A3", "A4", "A5"] {
+            list.record_invite_at(id, ip("203.0.113.1"), NEW).unwrap();
+            bans.push(ban(id, NEW));
+            // As an older build leaves it, without a verdict.
+            counted.push_str(&format!("{id} 203.0.113.1\n"));
+        }
+        fs::write(&list.banned_path, &counted).unwrap();
+        fs::write(&list.blocklist_path, "203.0.113.1\n").unwrap();
+        apply(&list, bans).unwrap();
+        assert_eq!(fs::read_to_string(&list.banned_path).unwrap(), counted);
+        assert!(dir.path().join("ban_wave_started.txt").exists());
+    }
+
+    /// An account is judged by its first ban, and a ban dated ahead by now.
+    #[test]
+    fn the_time_of_a_ban_is_the_first_and_not_ahead() {
+        let (_dir, list) = setup();
+        let until = format_time(NEW + 100);
+        fs::write(&list.blocklist_path, format!("203.0.113.1 until={until}\n")).unwrap();
+        apply_at(&list, vec![ban("A1", u64::MAX)], NEW + 99).unwrap();
+        let bans = [100, 99, 100].map(|secs| ban("A2", NEW + secs)).to_vec();
+        apply_at(&list, bans, NEW + 200).unwrap();
+        assert_eq!(
+            fs::read_to_string(&list.banned_path).unwrap(),
+            "ignored A1\nignored A2\n"
+        );
+    }
+
+    /// A verdict is final, so it must not come from a list that could not be read.
+    #[test]
+    fn no_ban_is_judged_while_the_blocklist_is_unreadable() {
+        let (_dir, list) = setup();
+        fs::write(&list.blocklist_path, b"203.0.113.1 # \xff\n").unwrap();
+        apply(&list, vec![ban("A1", NEW)]).unwrap_err();
+        assert_eq!(read_or_empty(&list.banned_path).unwrap(), "");
+        fs::write(&list.blocklist_path, "203.0.113.1\n").unwrap();
+        apply(&list, vec![ban("A1", NEW)]).unwrap();
+        let verdicts = fs::read_to_string(&list.banned_path).unwrap();
+        assert_eq!(verdicts, "ignored A1\n");
     }
 
     #[test]
@@ -1520,6 +1588,13 @@ mod tests {
             bans.push(ban(id, NEW));
         }
         fs::set_permissions(&list.banned_path, fs::Permissions::from_mode(0o444)).unwrap();
+
+        // Bans to be ignored start no wave meanwhile.
+        fs::write(&list.blocklist_path, "203.0.113.1\n").unwrap();
+        apply(&list, bans.clone()).unwrap_err();
+        assert!(!dir.path().join("ban_wave_started.txt").exists());
+        fs::write(&list.blocklist_path, "").unwrap();
+
         apply(&list, bans.clone()).unwrap_err();
         assert!(!list.is_blocked(ip("203.0.113.1")));
         // Invites are tightened all the same.

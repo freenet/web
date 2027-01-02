@@ -2,7 +2,8 @@
 //!
 //! A wave starts when [`BANS_TO_START`] accounts less than a day old are banned
 //! within [`START_WINDOW_SECS`], and lasts until [`WAVE_SECS`] after the last ban
-//! of such an account. It is worked out again from the room's bans on every
+//! of such an account. Bans of accounts whose address was already blocked are left
+//! out (see [`crate::invite_blocklist`]). It is worked out again from the room's bans on every
 //! check, so it survives a restart, and lifting the bans ends it.
 //!
 //! Two files beside the blocklist belong to it:
