@@ -222,7 +222,8 @@ counts the ignored bans that are still in the room, so first turn off the remova
 blocked addresses in river-moderator.
 
 A build without subnet blocking logs each range and each entry with a time as `not an IP
-address` and does not block it, so rolling back to one lifts every subnet block. In the same
+address` and does not block it, so rolling back to one lifts every subnet block and every block that
+ends by itself. In the same
 way, rolling back to a build without VPN blocking lifts every `vpn:` entry.
 
 ### VPN ranges
@@ -259,7 +260,8 @@ When 5 accounts invited less than a day before are banned within 10 minutes, gka
 proof of work to at least 22 bits and issues at most 30 invites an hour, counting those of the
 past hour (with a ceiling of 0, those since the wave began). This ends an hour after the last
 ban of such an account, or within a minute if the bans are lifted. Only bans that count for the
-blocklist count here, so of several accounts from one address often only the first does, and only accounts that gkapi invited, since tightening its invites does
+blocklist count here, so of several accounts from one address often only the first does. And only
+accounts that gkapi invited count, since tightening its invites does
 not slow down accounts invited by members.
 
 The journal shows `tightening invites` when a wave starts. gkapi then writes

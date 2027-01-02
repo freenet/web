@@ -1,7 +1,8 @@
 //! Addresses that may not request invites, and the watcher that adds to them.
 //!
 //! An address is added for [`ADDRESS_BLOCK_SECS`] when an account it requested an
-//! invite for is banned from the room. The subnet around it is added for [`SUBNET_BLOCK_SECS`] when at least
+//! invite for is banned from the room.
+//! The subnet around it is added for [`SUBNET_BLOCK_SECS`] when at least
 //! [`ADDRESSES_TO_BLOCK_SUBNET`] of its addresses have banned accounts, which
 //! stops someone who changes address within one VPN's or host's range. Once that
 //! block has ended, one more ban in the subnet blocks it again.
@@ -17,7 +18,8 @@
 //! The ban of an account whose address was already blocked does not count, here
 //! or for [`crate::ban_wave`]. River-moderator bans newcomers because their
 //! address is blocked. If those bans counted, each block would renew itself, and
-//! grow into one of a whole subnet or VPN. River gives no reason for a ban, so a ban for spam from a blocked address does not count either.
+//! grow into one of a whole subnet or VPN. River gives no reason for a ban, so a
+//! ban for spam from a blocked address does not count either.
 //!
 //! Three text files in one directory hold all the state. Each is read when it is
 //! needed, so all three can be edited while the service runs:
@@ -928,9 +930,14 @@ mod tests {
 
     #[test]
     fn old_bans_block_nobody_until_a_new_one_arrives() {
-        let (_dir, list) = setup();
+        let (dir, list) = setup();
         let mut bans = vec![ban("A1", OLD), ban("A2", OLD - 5), ban("A3", OLD - 9)];
         apply(&list, bans.clone()).unwrap();
+        // Not even by a line that has already ended.
+        assert_eq!(
+            read_or_empty(&dir.path().join("invite_blocklist.txt")).unwrap(),
+            ""
+        );
         // Another moderator bans an account that was already banned.
         bans.push(ban("A1", NEW));
         apply(&list, bans.clone()).unwrap();
@@ -1148,7 +1155,9 @@ mod tests {
             "A1 203.0.113.93\nA2 203.0.113.34\nA3 203.0.113.65\n\
              B1 198.51.100.7\nB2 198.51.100.7\nB3 198.51.100.7\nB4 198.51.100.7\n",
         );
-        apply(&list, vec![]).unwrap();
+        // Still in the room's list, and less than 48 hours old.
+        list.record_invite("B1", ip("198.51.100.7")).unwrap();
+        apply(&list, vec![ban("B1", NEW)]).unwrap();
         assert!(list.is_blocked_at(ip("203.0.113.200"), NEW));
         // One address, and its bans were counted before.
         assert!(!list.is_blocked_at(ip("198.51.100.7"), NEW));
