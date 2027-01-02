@@ -22,7 +22,7 @@ fn bans_reported_by_riverctl_block_an_address() {
     let inviter = "EIX22NYC";
 
     let mut members =
-        "AAAAAAAA 203.0.113.1\nBBBBBBBB 203.0.113.1\nCCCCCCCC 203.0.113.2\nEEEEEEEE 203.0.113.2\n"
+        "AAAAAAAA 203.0.113.1\nBBBBBBBB 203.0.113.1\nCCCCCCCC 203.0.114.2\nEEEEEEEE 203.0.114.2\n"
             .to_string();
     // Five accounts invited and banned just now, which also starts a ban wave.
     let now = std::time::SystemTime::now()
@@ -36,11 +36,23 @@ fn bans_reported_by_riverctl_block_an_address() {
             r#"{{"banned_user_id":"NEW{i}","banned_by_id":"DDDDDDDD","banned_at_secs":{now},"enforcement":"enforcing"}},"#
         ));
     }
+    // Two more in different subnets of one VPN.
+    members.push_str("VPN1 100.64.1.1\nVPN2 100.64.2.1\n");
+    std::fs::write(
+        dir.join("vpn_ranges.txt"),
+        "testvpn 100.64.0.0/16\nquietvpn 100.65.0.0/16\n",
+    )
+    .unwrap();
+    for id in ["VPN1", "VPN2"] {
+        new_bans.push_str(&format!(
+            r#"{{"banned_user_id":"{id}","banned_by_id":"DDDDDDDD","banned_at_secs":{now},"enforcement":"enforcing"}},"#
+        ));
+    }
     std::fs::write(dir.join("invite_members.txt"), members).unwrap();
     // Bans counted by a build that did not block subnets.
     std::fs::write(
         dir.join("banned_invites.txt"),
-        "OLD1 192.0.2.1\nOLD2 192.0.2.2\nOLD3 192.0.2.3\n",
+        "OLD1 192.0.2.1\nOLD2 192.0.2.2\n",
     )
     .unwrap();
     let riverctl = dir.join("riverctl.sh");
@@ -103,13 +115,14 @@ END
         lines.next(),
         Some("203.0.113.1 # banned accounts: AAAAAAAA BBBBBBBB")
     );
-    for (subnet, accounts) in [
-        ("192.0.2.0/24", "OLD1 OLD2 OLD3"),
+    for (blocked, accounts) in [
+        ("192.0.2.0/24", "OLD1 OLD2"),
         ("198.51.100.0/24", "NEW1 NEW2 NEW3 NEW4 NEW5"),
+        ("vpn:testvpn", "VPN1 VPN2"),
     ] {
         let (entry, comment) = lines.next().unwrap().split_once(" # ").unwrap();
         assert_eq!(comment, format!("banned accounts: {accounts}"));
-        let until = entry.strip_prefix(&format!("{subnet} until=")).unwrap();
+        let until = entry.strip_prefix(&format!("{blocked} until=")).unwrap();
         let until = chrono::DateTime::parse_from_rfc3339(until).unwrap();
         let hours = (until.timestamp() - now as i64) as f64 / 3600.0;
         assert!((48.0..48.1).contains(&hours), "{entry}");

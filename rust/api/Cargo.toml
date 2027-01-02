@@ -32,7 +32,7 @@ serde = { version = "1.0", features = ["derive"] }
 ciborium = "0.2"
 bs58 = "0.5"
 data-encoding = "2.3.3"
-ipnet = "2.9"
+ipnet = { version = "2.9", features = ["serde"] }
 # Tor exit-list fetch.
 #
 # NOTE: `rustls-tls` enables `rustls/ring`, while axum-server's `tls-rustls`
