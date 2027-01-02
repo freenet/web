@@ -72,9 +72,9 @@ esac
 cat <<'END'
 [{new_bans}
  {{"banned_user_id":"AAAAAAAA","banned_by_id":"DDDDDDDD","banned_at_secs":1784562936,"enforcement":"enforcing"}},
- {{"banned_user_id":"BBBBBBBB","banned_by_id":"DDDDDDDD","banned_at_secs":1800000000,"enforcement":"enforcing"}},
- {{"banned_user_id":"EEEEEEEE","banned_by_id":"FFFFFFFF","banned_at_secs":1800000000,"enforcement":"enforcing"}},
- {{"banned_user_id":"CCCCCCCC","banned_by_id":"DDDDDDDD","banned_at_secs":1800000000,"enforcement":"enforcing"}}]
+ {{"banned_user_id":"BBBBBBBB","banned_by_id":"DDDDDDDD","banned_at_secs":{now},"enforcement":"enforcing"}},
+ {{"banned_user_id":"EEEEEEEE","banned_by_id":"FFFFFFFF","banned_at_secs":{now},"enforcement":"enforcing"}},
+ {{"banned_user_id":"CCCCCCCC","banned_by_id":"DDDDDDDD","banned_at_secs":{now},"enforcement":"enforcing"}}]
 END
 "#
         ),
@@ -111,11 +111,16 @@ END
 
     let blocklist = std::fs::read_to_string(dir.join("invite_blocklist.txt")).unwrap_or_default();
     let mut lines = blocklist.lines();
-    assert_eq!(
-        lines.next(),
-        Some("203.0.113.1 # banned accounts: AAAAAAAA BBBBBBBB")
-    );
     for (blocked, accounts) in [
+        ("100.64.1.1/32", "VPN1"),
+        ("100.64.2.1/32", "VPN2"),
+        ("198.51.100.1/32", "NEW1"),
+        ("198.51.100.2/32", "NEW2"),
+        ("198.51.100.3/32", "NEW3"),
+        ("198.51.100.4/32", "NEW4"),
+        ("198.51.100.5/32", "NEW5"),
+        ("203.0.113.1/32", "AAAAAAAA BBBBBBBB"),
+        ("203.0.114.2/32", "CCCCCCCC"),
         ("192.0.2.0/24", "OLD1 OLD2"),
         ("198.51.100.0/24", "NEW1 NEW2 NEW3 NEW4 NEW5"),
         ("vpn:testvpn", "VPN1 VPN2"),

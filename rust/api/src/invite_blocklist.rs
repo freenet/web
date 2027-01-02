@@ -1,8 +1,7 @@
 //! Addresses that may not request invites, and the watcher that adds to them.
 //!
-//! An address is added when an account it requested an invite for is banned from
-//! the room and that makes at least [`BANS_TO_BLOCK`] banned accounts for it.
-//! The subnet around it is added for [`SUBNET_BLOCK_SECS`] when at least
+//! An address is added for [`ADDRESS_BLOCK_SECS`] when an account it requested an
+//! invite for is banned from the room. The subnet around it is added for [`SUBNET_BLOCK_SECS`] when at least
 //! [`ADDRESSES_TO_BLOCK_SUBNET`] of its addresses have banned accounts, which
 //! stops someone who changes address within one VPN's or host's range. Once that
 //! block has ended, one more ban in the subnet blocks it again.
@@ -18,8 +17,7 @@
 //! The ban of an account whose address was already blocked does not count, here
 //! or for [`crate::ban_wave`]. River-moderator bans newcomers because their
 //! address is blocked. If those bans counted, each block would renew itself, and
-//! grow into one of single addresses for good or of a whole VPN. River gives no
-//! reason for a ban, so a ban for spam from a blocked address does not count either.
+//! grow into one of a whole subnet or VPN. River gives no reason for a ban, so a ban for spam from a blocked address does not count either.
 //!
 //! Three text files in one directory hold all the state. Each is read when it is
 //! needed, so all three can be edited while the service runs:
@@ -62,16 +60,16 @@ use crate::invite::MemberId;
 use crate::rate_limit::rate_limit_key;
 use crate::vpn::VpnRanges;
 
-/// Banned accounts that put an address on the blocklist.
-const BANS_TO_BLOCK: usize = 2;
+/// How long a ban blocks the address, counted from the ban. Many people can share
+/// an address, and an internet provider may soon give it to someone else.
+const ADDRESS_BLOCK_SECS: u64 = 48 * 60 * 60;
 
 /// Addresses with banned accounts that put their subnet on the blocklist. It is
 /// addresses that count, not accounts: many people can share one address, and
 /// then several bans there say nothing about the addresses beside it.
 const ADDRESSES_TO_BLOCK_SUBNET: usize = 2;
 
-/// How long a ban blocks the subnet. A subnet has other users, so unlike an
-/// address it is not blocked for good.
+/// How long a ban blocks the subnet, which has other users.
 const SUBNET_BLOCK_SECS: u64 = 48 * 60 * 60;
 
 /// Subnets, and addresses, with banned accounts that put the whole VPN they belong
@@ -82,10 +80,6 @@ const ADDRESSES_TO_BLOCK_VPN: usize = 3;
 
 /// How long a ban blocks the VPN. Most of its users have done nothing wrong.
 const VPN_BLOCK_SECS: u64 = 48 * 60 * 60;
-
-/// 2027-01-01 11:30 US Central, when this rule was adopted. Bans up to then are
-/// counted, but only a later one can add an address. Subnets have no such limit.
-const RULE_START_SECS: u64 = 1_798_824_600;
 
 /// An account banned within this time of its invite is a new one.
 const NEW_ACCOUNT_SECS: u64 = 24 * 60 * 60;
@@ -468,8 +462,8 @@ impl InviteBlocklist {
             .collect())
     }
 
-    /// Count the moderators' bans that were not counted before, and block the
-    /// addresses they bring to [`BANS_TO_BLOCK`]. Then block the subnets that
+    /// Count the moderators' bans that were not counted before, and block their
+    /// addresses for [`ADDRESS_BLOCK_SECS`] from the ban. Then block the subnets that
     /// have [`ADDRESSES_TO_BLOCK_SUBNET`], for [`SUBNET_BLOCK_SECS`]: the first time
     /// from now, and later from the latest new ban. Last, block the VPNs that
     /// have a new ban and enough earlier ones, for [`VPN_BLOCK_SECS`] from it.
@@ -495,7 +489,6 @@ impl InviteBlocklist {
         // Two moderators can ban one account: the first ban is the one counted.
         bans.sort_by_key(|ban| ban.banned_at_secs);
         let mut seen = HashSet::new();
-        let mut additions: BTreeMap<IpNet, String> = BTreeMap::new();
         let mut newly_counted = String::new();
         let mut latest_new_ban: HashMap<IpNet, u64> = HashMap::new();
         for ban in &bans {
@@ -506,24 +499,13 @@ impl InviteBlocklist {
             if counted.contains_key(id) || !seen.insert(id) {
                 continue;
             }
-            let ids = banned.entry(*address).or_default();
-            ids.push(id);
-            let ip = address.addr();
-            newly_counted.push_str(&format!("{id} {ip}\n"));
+            banned.entry(*address).or_default().push(id);
+            newly_counted.push_str(&format!("{id} {}\n", address.addr()));
             // The bans are in order of time. A moderator's clock may be ahead.
             latest_new_ban.insert(*address, ban.banned_at_secs.min(now));
-            if ban.banned_at_secs > RULE_START_SECS
-                && ids.len() >= BANS_TO_BLOCK
-                && loaded.find(address, FOREVER - 1, &self.vpns).is_none()
-            {
-                let ids = ids.join(" ");
-                warn!("Blocking {ip} from invites: banned accounts {ids}");
-                additions.insert(*address, format!("{ip} # banned accounts: {ids}\n"));
-            }
         }
-        let mut additions: String = additions.into_values().collect();
 
-        // The bans from one subnet or VPN, by address.
+        // The bans from one address, subnet or VPN, by address.
         type Group<'a> = Vec<(&'a IpNet, &'a Vec<&'a str>)>;
         let latest_new = |group: &Group| {
             group
@@ -531,6 +513,7 @@ impl InviteBlocklist {
                 .filter_map(|(address, _)| latest_new_ban.get(*address).copied())
                 .max()
         };
+        let mut additions = String::new();
         let mut renewed = HashSet::new();
         let mut block = |target: Target, group: &Group, until: u64| {
             let mut ids: Vec<&str> = group.iter().flat_map(|(_, ids)| *ids).copied().collect();
@@ -543,6 +526,18 @@ impl InviteBlocklist {
             ));
             renewed.insert(target);
         };
+
+        for (address, ids) in &banned {
+            // Bans counted before, or older than the block would last, add nothing.
+            let group = vec![(address, ids)];
+            let Some(banned_at) = latest_new(&group) else {
+                continue;
+            };
+            let until = banned_at + ADDRESS_BLOCK_SECS;
+            if until > now && loaded.find(address, until - 1, &self.vpns).is_none() {
+                block(Target::Net(*address), &group, until);
+            }
+        }
 
         let mut subnets: BTreeMap<IpNet, Group> = BTreeMap::new();
         let mut vpns: BTreeMap<String, Group> = BTreeMap::new();
@@ -618,7 +613,7 @@ impl InviteBlocklist {
     }
 
     /// Add lines to the blocklist, in place of the earlier temporary entries for
-    /// the `renewed` subnets and VPNs. If the file is gone, `in_force` is put back.
+    /// the `renewed` addresses, subnets and VPNs. If the file is gone, `in_force` is put back.
     fn update_file(
         &self,
         in_force: &str,
@@ -801,8 +796,10 @@ mod tests {
     use super::*;
     use tempfile::TempDir;
 
-    const OLD: u64 = RULE_START_SECS;
-    const NEW: u64 = RULE_START_SECS + 1;
+    /// 2027-01-01 11:30 US Central.
+    const NEW: u64 = 1_798_824_600;
+    /// The latest ban that is too old at `NEW` to block its address.
+    const OLD: u64 = NEW - ADDRESS_BLOCK_SECS;
 
     fn ban(id: &str, banned_at_secs: u64) -> Ban {
         Ban {
@@ -819,7 +816,7 @@ mod tests {
 
     impl InviteBlocklist {
         fn is_blocked(&self, ip: IpAddr) -> bool {
-            self.find(ip).is_some()
+            self.is_blocked_at(ip, NEW)
         }
 
         fn is_blocked_at(&self, ip: IpAddr, now: u64) -> bool {
@@ -848,21 +845,85 @@ mod tests {
     }
 
     #[test]
-    fn second_banned_account_blocks_only_its_address() {
-        let (_dir, list) = setup();
-        apply(&list, vec![ban("A1", NEW), ban("ZZ", NEW)]).unwrap();
-        assert!(!list.is_blocked(ip("203.0.113.1")));
-        apply(&list, vec![ban("A2", NEW)]).unwrap();
-        assert!(list.is_blocked(ip("203.0.113.1")));
+    fn one_banned_account_blocks_only_its_address_for_48_hours() {
+        let (dir, list) = setup();
+        // The block runs from the ban, not from when it was found.
+        apply_at(&list, vec![ban("A1", NEW), ban("ZZ", NEW)], NEW + 60).unwrap();
+        let end = NEW + 48 * 60 * 60;
+        assert_eq!(
+            fs::read_to_string(dir.path().join("invite_blocklist.txt")).unwrap(),
+            format!(
+                "203.0.113.1/32 until={} # banned accounts: A1\n",
+                format_time(end)
+            )
+        );
+        assert!(list.is_blocked_at(ip("203.0.113.1"), end - 1));
+        assert!(!list.is_blocked_at(ip("203.0.113.1"), end));
         assert!(!list.is_blocked(ip("203.0.113.2")));
+    }
+
+    #[test]
+    fn blocked_address_expires_and_one_more_ban_renews_its_line() {
+        let (dir, list) = setup();
+        let path = dir.path().join("invite_blocklist.txt");
+        for id in ["C1", "C2"] {
+            list.record_invite(id, ip("2001:db8:1:1::1")).unwrap();
+        }
+        // The second line has ended, and a hand-written one may leave out the /32.
+        let by_hand = "192.0.2.7 # for good\n";
+        let ended = format_time(NEW - 1);
+        fs::write(&path, format!("{by_hand}203.0.113.1 until={ended}\n")).unwrap();
+        let lines = |ids: [&str; 2], until: u64| {
+            let until = format_time(until);
+            format!(
+                "{by_hand}203.0.113.1/32 until={until} # banned accounts: {}\n\
+                 2001:db8:1:1::/64 until={until} # banned accounts: {}\n",
+                ids[0], ids[1]
+            )
+        };
+        let mut bans = vec![ban("A1", NEW), ban("C1", NEW)];
+        apply(&list, bans.clone()).unwrap();
+        let end = NEW + ADDRESS_BLOCK_SECS;
+        let first = lines(["A1", "C1"], end);
+        assert_eq!(fs::read_to_string(&path).unwrap(), first);
+
+        // Without a new ban it stays off, also after a restart.
+        let list = InviteBlocklist::new(dir.path());
+        apply_at(&list, bans.clone(), end).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), first);
+        assert!(!list.is_blocked_at(ip("203.0.113.1"), end));
+
+        bans.extend([ban("A2", end), ban("C2", end)]);
+        apply_at(&list, bans, end + 60).unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            lines(["A1 A2", "C1 C2"], end + ADDRESS_BLOCK_SECS)
+        );
+    }
+
+    /// The bans were judged before the entry was written, or they would not count.
+    #[test]
+    fn hand_written_entry_that_lasts_longer_is_kept() {
+        for until in ["", " until=2030-01-01T00:00:00Z"] {
+            let (dir, list) = setup();
+            let path = dir.path().join("invite_blocklist.txt");
+            let text = format!("203.0.113.1{until} # by hand\n");
+            fs::write(&path, &text).unwrap();
+            fs::write(&list.banned_path, "counts A1\n").unwrap();
+            apply(&list, vec![ban("A1", NEW)]).unwrap();
+            assert_eq!(fs::read_to_string(&path).unwrap(), text);
+        }
     }
 
     #[test]
     fn one_account_banned_twice_counts_once() {
         let (_dir, list) = setup();
-        apply(&list, vec![ban("A1", NEW), ban("A1", NEW + 9)]).unwrap();
-        apply(&list, vec![ban("A1", NEW + 99)]).unwrap();
-        assert!(!list.is_blocked(ip("203.0.113.1")));
+        let address = ip("203.0.113.1");
+        apply_at(&list, vec![ban("A1", NEW), ban("A1", NEW + 9)], NEW + 9).unwrap();
+        let end = NEW + ADDRESS_BLOCK_SECS;
+        assert_eq!(list.find_at(address, NEW).unwrap().until, end);
+        apply_at(&list, vec![ban("A1", end)], end).unwrap();
+        assert!(!list.is_blocked_at(address, end));
     }
 
     #[test]
@@ -902,8 +963,8 @@ mod tests {
         bans[2].enforcement = "inert".to_string();
         bans[3].enforcement = "inert".to_string();
         apply(&list, bans).unwrap();
-        apply(&list, vec![ban("A1", NEW)]).unwrap();
         assert!(!list.is_blocked(ip("203.0.113.1")));
+        assert_eq!(read_or_empty(&list.banned_path).unwrap(), "");
     }
 
     /// River reports a moderator's ban this way once nobody holds the banned
@@ -911,11 +972,9 @@ mod tests {
     #[test]
     fn moderators_undetermined_bans_count() {
         let (_dir, list) = setup();
-        let mut bans = vec![ban("A1", NEW), ban("A2", NEW)];
-        for ban in &mut bans {
-            ban.enforcement = "undetermined".to_string();
-        }
-        apply(&list, bans).unwrap();
+        let mut ban = ban("A1", NEW);
+        ban.enforcement = "undetermined".to_string();
+        apply(&list, vec![ban]).unwrap();
         assert!(list.is_blocked(ip("203.0.113.1")));
     }
 
@@ -972,19 +1031,22 @@ mod tests {
         apply(&list, vec![ban("A1", NEW)]).unwrap();
         let list = InviteBlocklist::new(dir.path());
         apply(&list, vec![]).unwrap();
-        apply(&list, vec![ban("A2", NEW)]).unwrap();
-        assert!(list.is_blocked(ip("203.0.113.1")));
+        assert!(!list.is_blocked(ip("203.0.113.9")));
+        // The second address with a ban, so the subnet is blocked.
+        apply(&list, vec![ban("B1", NEW)]).unwrap();
+        assert!(list.is_blocked(ip("203.0.113.9")));
     }
 
     #[test]
     fn hand_removal_sticks_until_another_account_is_banned() {
         let (dir, list) = setup();
-        let mut bans = vec![ban("A1", NEW), ban("A2", NEW)];
+        let mut bans = vec![ban("A1", NEW)];
         apply(&list, bans.clone()).unwrap();
+        assert!(list.is_blocked(ip("203.0.113.1")));
         fs::write(dir.path().join("invite_blocklist.txt"), "").unwrap();
         apply(&list, bans.clone()).unwrap();
         assert!(!list.is_blocked(ip("203.0.113.1")));
-        bans.push(ban("A3", NEW));
+        bans.push(ban("A2", NEW));
         apply(&list, bans).unwrap();
         assert!(list.is_blocked(ip("203.0.113.1")));
     }
@@ -1036,8 +1098,8 @@ mod tests {
         }
         let mut bans = ["A1", "B1"].map(|id| ban(id, NEW)).to_vec();
         apply(&list, bans.clone()).unwrap();
-        assert!(!list.is_blocked_at(ip("203.0.113.1"), NEW));
-        assert!(!list.is_blocked_at(ip("2001:db8:1:1::1"), NEW));
+        assert!(!list.is_blocked_at(ip("203.0.113.9"), NEW));
+        assert!(!list.is_blocked_at(ip("2001:db8:1:ffff::9"), NEW));
 
         bans.extend([ban("A2", NEW), ban("B2", NEW)]);
         apply(&list, bans.clone()).unwrap();
@@ -1053,7 +1115,11 @@ mod tests {
         assert_eq!(
             text,
             format!(
-                "203.0.113.0/24 until={until} # banned accounts: A1 A2\n\
+                "203.0.113.1/32 until={until} # banned accounts: A1\n\
+                 2001:db8:1:1::/64 until={until} # banned accounts: B1\n\
+                 203.0.113.2/32 until={until} # banned accounts: A2\n\
+                 2001:db8:1:2::/64 until={until} # banned accounts: B2\n\
+                 203.0.113.0/24 until={until} # banned accounts: A1 A2\n\
                  2001:db8:1::/48 until={until} # banned accounts: B1 B2\n"
             )
         );
@@ -1169,21 +1235,20 @@ mod tests {
         apply_at(&list, vec![ban("A5", again + 500)], again + 560).unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), before);
 
-        // One as soon as the block ends does. It is also the second one counted
-        // for its address, which stays blocked after the subnet.
+        // One as soon as the block ends does.
         let bans = vec![ban("A5", again + 500), ban("A6", second_end)];
         apply_at(&list, bans, second_end + 60).unwrap();
         let third_end = second_end + SUBNET_BLOCK_SECS;
         assert!(list.is_blocked_at(other, third_end - 1));
         assert!(!list.is_blocked_at(other, third_end));
-        assert!(list.is_blocked_at(ip("203.0.113.4"), third_end));
+        assert!(!list.is_blocked_at(ip("203.0.113.4"), third_end));
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
             format!(
                 "{by_hand}\
-                 203.0.113.4 # banned accounts: A4 A6\n\
-                 203.0.113.0/24 until={} # banned accounts: A1 A2 A3 A4 A6\n",
-                format_time(third_end)
+                 203.0.113.4/32 until={until} # banned accounts: A4 A6\n\
+                 203.0.113.0/24 until={until} # banned accounts: A1 A2 A3 A4 A6\n",
+                until = format_time(third_end)
             )
         );
         assert!(list.is_blocked_at(ip("192.0.2.7"), third_end));
@@ -1256,7 +1321,7 @@ mod tests {
     fn bans_in_two_subnets_of_a_vpn_block_all_of_it() {
         let (dir, list) = with_vpns("");
         invite_and_ban(&list, "A1", "203.0.113.1", NEW);
-        assert!(!list.is_blocked_at(ip("203.0.113.1"), NEW));
+        assert!(!list.is_blocked_at(ip("203.0.112.9"), NEW));
         invite_and_ban(&list, "A2", "203.0.114.1", NEW);
         for address in ["203.0.112.9", "203.0.115.255", "2001:db8:7::1", "192.0.2.9"] {
             assert!(list.is_blocked_at(ip(address), NEW), "{address}");
@@ -1267,8 +1332,10 @@ mod tests {
         assert_eq!(
             fs::read_to_string(dir.path().join("invite_blocklist.txt")).unwrap(),
             format!(
-                "vpn:hopper until={} # banned accounts: A1 A2\n",
-                format_time(NEW + VPN_BLOCK_SECS)
+                "203.0.113.1/32 until={until} # banned accounts: A1\n\
+                 203.0.114.1/32 until={until} # banned accounts: A2\n\
+                 vpn:hopper until={until} # banned accounts: A1 A2\n",
+                until = format_time(NEW + VPN_BLOCK_SECS)
             )
         );
         // What the log calls it.
@@ -1428,7 +1495,7 @@ mod tests {
     }
 
     /// River-moderator bans newcomers because their address is blocked. Counting
-    /// those bans would turn a temporary block into a permanent and wider one.
+    /// those bans would renew a temporary block and turn it into a wider one.
     #[test]
     fn bans_at_blocked_addresses_are_no_evidence() {
         let until = format_time(NEW + 100);
@@ -1437,6 +1504,9 @@ mod tests {
             format!("203.0.112.0/22 until={until}"),
             format!("vpn:hopper until={until}"),
             "203.0.113.1\n203.0.113.2\n203.0.113.3".to_string(),
+            format!(
+                "203.0.113.1 until={until}\n203.0.113.2 until={until}\n203.0.113.3 until={until}"
+            ),
         ] {
             // One more ban in the subnet or VPN would be enough to block it.
             let (dir, list) = with_vpns("A1 203.0.113.9\nA2 203.0.114.9\nsubnet 203.0.113.0/24\n");
@@ -1530,17 +1600,14 @@ mod tests {
         let blocklist = dir.path().join("invite_blocklist.txt");
         let text = format!("203.0.113.0/24 until={}\n", format_time(NEW + 100));
         fs::write(&blocklist, &text).unwrap();
-        let late = NEW + 3 * SUBNET_BLOCK_SECS;
-        let bans = vec![
-            ban("A1", NEW + 99),
-            ban("A2", NEW + 99),
-            ban("A3", NEW + 100),
-        ];
-        apply_at(&list, bans, late).unwrap();
+        // That block has ended by now, but a ban made then would still block.
+        let late = NEW + 50 + ADDRESS_BLOCK_SECS;
+        apply_at(&list, vec![ban("A1", NEW + 99), ban("A2", NEW + 99)], late).unwrap();
         assert_eq!(fs::read_to_string(&blocklist).unwrap(), text);
-        // A3 counted, so this is the second ban.
-        apply_at(&list, vec![ban("A4", NEW + 100)], late).unwrap();
-        assert!(list.is_blocked_at(ip("203.0.113.1"), late));
+        // A3 was banned just as the block ended.
+        apply_at(&list, vec![ban("A3", NEW + 100)], late).unwrap();
+        let entry = list.find_at(ip("203.0.113.1"), late).unwrap();
+        assert_eq!(entry.until, NEW + 100 + ADDRESS_BLOCK_SECS);
     }
 
     #[test]
