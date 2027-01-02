@@ -137,12 +137,14 @@ again.
 
 ## Invite blocklist
 
-An address is refused invites once two accounts it requested invites for have been banned
-from the room, by the moderation bot or by hand. gkapi reads the room's bans with `riverctl`
+An address is refused invites for 48 hours after an account it requested an invite for is banned
+from the room, by the moderation bot or by hand. Once the 48 hours are over, a ban of another of
+its accounts refuses it for 48 hours more. gkapi reads the room's bans with `riverctl`
 (`RIVERCTL`, default `/usr/local/bin/riverctl`) from the local Freenet node once a minute.
 It counts only bans made by the room owner, by the account gkapi invites as, or by a
-moderator either has deputized, because any member can store a ban of someone else. Bans up
-to 2027-01-01 11:30 CT are counted, but only a later one can add an address.
+moderator either has deputized, because any member can store a ban of someone else. A ban
+that an earlier build has counted, or that gkapi first sees more than 48 hours later, does not block
+its address.
 
 The whole subnet (an IPv4 /24 or an IPv6 /48) is refused for 48 hours once 2 different
 addresses in it have banned accounts, because one person can move between the addresses of a
@@ -164,7 +166,7 @@ rule still applies there. See [VPN ranges](#vpn-ranges).
 neither here nor for [ban waves](#ban-waves). River-moderator can ban newcomers because their
 address is blocked, and if those bans counted, every block would renew itself and grow. River does
 not say why an account was banned, so this also holds for real spam from a blocked address or range:
-it does not block its address for good, renew the block, count towards blocking its VPN, or start or
+it does not renew the block, count towards blocking its VPN, or start or
 prolong a ban wave. The journal says `The ban of ... does not count`.
 
 gkapi decides this once, when it first sees the ban, by the entries then on the list whose `until`
@@ -177,7 +179,12 @@ A blocked subnet or VPN also refuses everyone else who uses it. To see whom an e
 refused, search the journal for `blocked by 192.0.2.0/24` or `blocked by vpn:mozilla`. Lifting a ban in the room does not lift the
 block it caused, so take the entry off the list as well.
 
-Entries for single addresses never expire, which matters for addresses that many people share.
+River-moderator reads this list too. While an address is on it, river-moderator removes newcomers
+invited from that address in the last 48 hours, or who join on an older invite from it. So one ban
+can also remove newcomers who share the address, for example behind a carrier NAT.
+
+Entries that gkapi adds always end after 48 hours. One without `until=` never does: it was written by
+hand, or for a single address by an earlier build, which blocked an address for good after two bans.
 
 **To block or unblock an address or a range, edit `/var/lib/gkapi/invite_blocklist.txt`** (for
 example with `sudo nano`). The next request uses the new list, with no restart. It holds one
@@ -186,13 +193,14 @@ entry per line, and `#` starts a comment:
 ```
 198.51.100.7                                     # one address, for good
 203.0.113.0/24                                   # a range, for good
+192.0.2.7 until=2027-01-03T18:00:00-06:00        # one address, until that time
 192.0.2.0/24 until=2027-01-03T18:00:00-06:00     # a range, until that time
 vpn:mozilla until=2027-01-03T18:00:00-06:00      # a VPN provider, until that time
 ```
 
 An IPv6 address without a prefix length covers its whole /64. An address cannot be let through
 while a range or VPN that covers it is listed. An expired line does nothing and can be deleted; gkapi
-replaces it if it blocks that subnet or VPN again. An address, subnet or VPN you remove stays
+replaces it if it blocks that address, subnet or VPN again. An address, subnet or VPN you remove stays
 off until another of its accounts is banned. To clear the list, empty the file rather than deleting it:
 while the file is missing, the list last read stays in force.
 
@@ -214,7 +222,8 @@ counts the ignored bans that are still in the room, so first turn off the remova
 blocked addresses in river-moderator.
 
 A build without subnet blocking logs each range and each entry with a time as `not an IP
-address` and does not block it, so rolling back to one lifts every subnet block. In the same
+address` and does not block it, so rolling back to one lifts every subnet block and every block that
+ends by itself. In the same
 way, rolling back to a build without VPN blocking lifts every `vpn:` entry.
 
 ### VPN ranges
@@ -251,7 +260,8 @@ When 5 accounts invited less than a day before are banned within 10 minutes, gka
 proof of work to at least 22 bits and issues at most 30 invites an hour, counting those of the
 past hour (with a ceiling of 0, those since the wave began). This ends an hour after the last
 ban of such an account, or within a minute if the bans are lifted. Only bans that count for the
-blocklist count here, and only accounts that gkapi invited, since tightening its invites does
+blocklist count here, so of several accounts from one address often only the first does. And only
+accounts that gkapi invited count, since tightening its invites does
 not slow down accounts invited by members.
 
 The journal shows `tightening invites` when a wave starts. gkapi then writes
