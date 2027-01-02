@@ -31,9 +31,9 @@ use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
-use std::{fs, io};
+use std::{fs, io, io::Write};
 
-use crate::invite_blocklist::{address_net, subnet_of};
+use crate::invite_blocklist::{address_net, parse_net, subnet_of, without_comment};
 
 const REFRESH_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 /// The wait after a refresh in which any source failed.
@@ -46,6 +46,10 @@ const MAX_RESPONSE_BYTES: usize = 32 * 1024 * 1024;
 /// one is a mistake that could take in ordinary internet users.
 const SHORTEST_IPV4_PREFIX: u8 = 16;
 const SHORTEST_IPV6_PREFIX: u8 = 32;
+
+/// The hosting lists have over 10,000 ranges each. With a cut-off one, servers
+/// would quietly stop standing for their subnets.
+const MIN_HOSTING_RANGES: usize = 1000;
 
 const HOSTING_LISTS: [&str; 2] = [
     "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv4.txt",
@@ -142,7 +146,7 @@ pub struct VpnRanges {
 impl VpnRanges {
     pub fn load(path: PathBuf) -> Self {
         let ranges = match fs::read_to_string(&path) {
-            Ok(text) => parse_file(&text),
+            Ok(text) => parse_file(&text, &path),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ranges::new(),
             Err(e) => {
                 error!("Cannot read {}: {e}", path.display());
@@ -187,9 +191,16 @@ impl VpnRanges {
         for (_, sources) in PROVIDERS {
             urls.extend(sources.iter().map(|source| source.url()));
         }
+        let client = match reqwest::Client::builder().timeout(FETCH_TIMEOUT).build() {
+            Ok(client) => client,
+            Err(e) => {
+                error!("Cannot fetch the VPN ranges: {e}");
+                return false;
+            }
+        };
         let mut bodies = Bodies::new();
         for url in urls {
-            let body = fetch(&url).await;
+            let body = fetch(&client, &url).await;
             bodies.insert(url, body);
         }
         self.update(&bodies)
@@ -226,6 +237,9 @@ impl VpnRanges {
                 let parsed = source
                     .parse(body(&url)?, hosting)
                     .map_err(|e| format!("{url}: {e}"))?;
+                if parsed.is_empty() {
+                    return Err(format!("{url}: no ranges"));
+                }
                 nets.extend(parsed);
                 Ok::<_, String>(nets)
             });
@@ -234,7 +248,7 @@ impl VpnRanges {
                 let nets = IpNet::aggregate(&nets);
                 // A source that lost most of its contents is broken, and would
                 // silently let the provider through.
-                if nets.is_empty() || nets.len() * 2 < known {
+                if nets.len() * 2 < known {
                     return Err(format!("only {} ranges, {known} before", nets.len()));
                 }
                 Ok(nets)
@@ -255,13 +269,11 @@ impl VpnRanges {
             ranges.values().map(Vec::len).sum::<usize>(),
             ranges.len()
         );
-        if ranges != old {
-            if let Err(e) = write_file(&self.path, &ranges) {
-                complete = false;
-                error!("Cannot write {}: {e}", self.path.display());
-            }
-            *self.ranges.write().unwrap_or_else(PoisonError::into_inner) = ranges;
+        if let Err(e) = write_file(&self.path, &ranges) {
+            complete = false;
+            error!("Cannot write {}: {e}", self.path.display());
         }
+        *self.ranges.write().unwrap_or_else(PoisonError::into_inner) = ranges;
         complete
     }
 }
@@ -289,9 +301,8 @@ pub fn spawn_refresher(vpns: Arc<VpnRanges>) {
     });
 }
 
-async fn fetch(url: &str) -> Result<String, String> {
+async fn fetch(client: &reqwest::Client, url: &str) -> Result<String, String> {
     let fetched = async {
-        let client = reqwest::Client::builder().timeout(FETCH_TIMEOUT).build()?;
         let mut response = client.get(url).send().await?.error_for_status()?;
         let mut body = Vec::new();
         while let Some(chunk) = response.chunk().await? {
@@ -310,20 +321,33 @@ async fn fetch(url: &str) -> Result<String, String> {
     String::from_utf8(body).map_err(|e| e.to_string())
 }
 
-fn parse_file(text: &str) -> Ranges {
+fn parse_file(text: &str, path: &Path) -> Ranges {
     let mut ranges = Ranges::new();
-    for line in text.lines() {
-        let Some((provider, range)) = line.split_once(' ') else {
-            continue;
+    for (index, line) in text.lines().enumerate() {
+        let fields: Vec<&str> = without_comment(line).split_whitespace().collect();
+        let range = match fields[..] {
+            [] => continue,
+            [provider, range] => parse_net(range).map(|range| (provider, range)),
+            _ => None,
         };
-        if let Ok(range) = range.trim().parse::<IpNet>() {
-            ranges.entry(provider.to_string()).or_default().push(range);
+        match range {
+            // In lower case, as `vpn:` entries are read.
+            Some((provider, range)) => ranges
+                .entry(provider.to_ascii_lowercase())
+                .or_default()
+                .push(range),
+            None => error!(
+                "{} line {} is not `<provider> <address or CIDR range>` and is ignored",
+                path.display(),
+                index + 1
+            ),
         }
     }
     ranges
 }
 
-/// Written beside the file and renamed, so that a crash cannot cut it short.
+/// Written beside the file and renamed, so that a crash cannot cut it short. Not
+/// written if nothing changed.
 fn write_file(path: &Path, ranges: &Ranges) -> io::Result<()> {
     let mut text = String::new();
     for (provider, nets) in ranges {
@@ -331,8 +355,13 @@ fn write_file(path: &Path, ranges: &Ranges) -> io::Result<()> {
             text.push_str(&format!("{provider} {net}\n"));
         }
     }
+    if fs::read_to_string(path).is_ok_and(|current| current == text) {
+        return Ok(());
+    }
     let new_path = path.with_extension("txt.new");
-    fs::write(&new_path, text)?;
+    let mut file = fs::File::create(&new_path)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()?;
     fs::rename(&new_path, path)
 }
 
@@ -345,8 +374,11 @@ fn parse_hosting(lists: &[&str]) -> Result<Vec<IpNet>, String> {
             list.lines()
                 .filter_map(|line| line.trim().parse::<IpNet>().ok()),
         );
-        if nets.len() == before {
-            return Err("a list of hosting networks is empty".to_string());
+        let count = nets.len() - before;
+        if count < MIN_HOSTING_RANGES {
+            return Err(format!(
+                "a list of hosting networks has only {count} ranges"
+            ));
         }
     }
     let mut nets = IpNet::aggregate(&nets);
@@ -485,12 +517,18 @@ mod tests {
         {"@startAddress":"2620:101:8000::","@endAddress":"2620:101:80FF:FFFF:FFFF:FFFF:FFFF:FFFF"},
         {"@startAddress":"10.0.0.0","@endAddress":"10.255.255.255"}]}}"#;
 
+    /// A hosting list that is long enough.
+    fn hosting_list(ranges: &str) -> String {
+        let padding = (0..MIN_HOSTING_RANGES).map(|i| format!("10.{}.{}.0/24\n", i / 256, i % 256));
+        ranges.to_string() + &padding.collect::<String>()
+    }
+
     /// Answers for every source: Mozilla as above, and for each of the others one
     /// server in 203.0.113.0/24, or for Proton's networks 198.51.100.0/24.
     fn bodies() -> Bodies {
         let mut bodies = Bodies::new();
         for url in HOSTING_LISTS {
-            bodies.insert(url.to_string(), Ok("203.0.112.0/22\n".to_string()));
+            bodies.insert(url.to_string(), Ok(hosting_list("203.0.112.0/22\n")));
         }
         for source in PROVIDERS.iter().flat_map(|(_, sources)| *sources) {
             let body = match source {
@@ -515,18 +553,23 @@ mod tests {
             r#"{"nets":{"netRef":{"@startAddress":"192.0.2.0","@endAddress":"192.0.2.255"}}}"#;
         assert_eq!(parse_arin(one).unwrap(), nets(&["192.0.2.0/24"]));
         let announced = r#"{"data":{"prefixes":[{"prefix":"192.0.2.0/24"},{"prefix":"0.0.0.0/0"},
-            {"prefix":"2001:db8::/44"}]}}"#;
+            {"prefix":"2001:db8::/31"},{"prefix":"2001:db8::/32"},{"prefix":"172.16.0.0/15"},
+            {"prefix":"172.16.0.0/16"}]}}"#;
         assert_eq!(
             parse_announced(announced).unwrap(),
-            nets(&["192.0.2.0/24", "2001:db8::/44"])
+            nets(&["192.0.2.0/24", "2001:db8::/32", "172.16.0.0/16"])
         );
     }
 
     #[test]
     fn server_stands_for_its_subnet_only_in_a_hosting_network() {
-        let hosting = parse_hosting(&["198.51.100.0/24\n", "203.0.113.0/25\n192.0.2.0/24\n"]);
+        // 100.64.2.0/24 lies inside a range of the other list.
+        let hosting = parse_hosting(&[
+            &hosting_list("198.51.100.0/24\n100.64.0.0/16\n"),
+            &hosting_list("203.0.113.0/25\n192.0.2.0/24\n100.64.2.0/24\n"),
+        ]);
         let body = r#"{"servers":[{"ips":["203.0.113.7","198.51.101.7"]},{"vpn":"x"},
-            {"ips":["198.51.100.255","203.0.113.128","2001:db8:1:2:3::4","1.1.1.1"]}]}"#;
+            {"ips":["198.51.100.255","203.0.113.128","2001:db8:1:2:3::4","1.1.1.1","100.64.9.9"]}]}"#;
         assert_eq!(
             parse_servers(body, &hosting.unwrap()).unwrap(),
             nets(&[
@@ -535,10 +578,11 @@ mod tests {
                 "198.51.100.0/24",
                 "203.0.113.128/32",
                 "2001:db8:1:2::/64",
-                "1.1.1.1/32"
+                "1.1.1.1/32",
+                "100.64.9.0/24"
             ])
         );
-        assert!(parse_hosting(&["198.51.100.0/24\n", "<html>"]).is_err());
+        assert!(parse_hosting(&[&hosting_list(""), "198.51.100.0/24\n"]).is_err());
     }
 
     #[test]
@@ -605,6 +649,33 @@ mod tests {
         let vpns = VpnRanges::load(path);
         assert!(!vpns.update(&bodies()));
         assert!(vpns.contains("mozilla", &net("192.0.8.1/32")));
+    }
+
+    #[test]
+    fn failed_write_is_made_up_for_by_the_next_refresh() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("vpn_ranges.txt");
+        fs::create_dir(&path).unwrap();
+        let vpns = VpnRanges::load(path.clone());
+        assert!(!vpns.update(&bodies()));
+        assert!(vpns.contains("mozilla", &net("63.245.219.0/32")));
+        fs::remove_dir(&path).unwrap();
+        assert!(vpns.update(&bodies()));
+        assert!(VpnRanges::load(path).contains("mozilla", &net("63.245.219.0/32")));
+    }
+
+    #[test]
+    fn hand_written_lines_are_read_leniently() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("vpn_ranges.txt");
+        let text = "# note\n  Mine\t192.0.2.7 # one server\nmine 198.51.100.9/24\nmine x\n\n";
+        fs::write(&path, text).unwrap();
+        let vpns = VpnRanges::load(path);
+        assert_eq!(vpns.providers(&net("192.0.2.7/32")), ["mine"]);
+        assert_eq!(vpns.providers(&net("198.51.100.1/32")), ["mine"]);
+        assert!(vpns.is_known("mine"));
+        assert!(vpns.is_known("mozilla"));
+        assert!(!vpns.is_known("note"));
     }
 
     /// Reads the real sources: `cargo test -p ghostkey-api -- --ignored live_`.

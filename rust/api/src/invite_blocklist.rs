@@ -11,7 +11,9 @@
 //! all of that VPN for [`VPN_BLOCK_SECS`]. This takes a new ban in it and banned
 //! accounts from [`SUBNETS_TO_BLOCK_VPN`] of its subnets or
 //! [`ADDRESSES_TO_BLOCK_VPN`] of its addresses; after the first time, a new ban is
-//! enough. [`crate::vpn`] knows which ranges belong to which VPN.
+//! enough. [`crate::vpn`] knows which ranges belong to which VPN. Several VPNs can
+//! rent addresses from one host. A ban there does not show which VPN was used, so
+//! it counts for none of them.
 //!
 //! Three text files in one directory hold all the state. Each is read when it is
 //! needed, so all three can be edited while the service runs:
@@ -206,7 +208,7 @@ impl fmt::Display for Entry {
 }
 
 /// The part of a blocklist line before its comment.
-fn without_comment(line: &str) -> &str {
+pub(crate) fn without_comment(line: &str) -> &str {
     line.split('#').next().unwrap_or_default().trim()
 }
 
@@ -236,7 +238,7 @@ pub(crate) fn subnet_of(address: &IpNet) -> IpNet {
 }
 
 /// Parse an address or a CIDR range, whose host bits are dropped.
-fn parse_net(entry: &str) -> Option<IpNet> {
+pub(crate) fn parse_net(entry: &str) -> Option<IpNet> {
     if let Ok(ip) = entry.parse() {
         return Some(address_net(ip));
     }
@@ -460,16 +462,11 @@ impl InviteBlocklist {
 
         let mut subnets: BTreeMap<IpNet, Group> = BTreeMap::new();
         let mut vpns: BTreeMap<String, Group> = BTreeMap::new();
-        let mut identified = HashSet::new();
         for (address, ids) in &banned {
             let bans = (address, ids);
             subnets.entry(subnet_of(address)).or_default().push(bans);
-            let providers = self.vpns.providers(address);
-            if let [provider] = providers.as_slice() {
-                identified.insert(provider.clone());
-            }
-            for provider in providers {
-                vpns.entry(provider).or_default().push(bans);
+            if let [provider] = self.vpns.providers(address).as_slice() {
+                vpns.entry(provider.clone()).or_default().push(bans);
             }
         }
         for (subnet, group) in subnets {
@@ -508,8 +505,7 @@ impl InviteBlocklist {
                     .collect();
                 let enough = in_subnets.len() >= SUBNETS_TO_BLOCK_VPN
                     || group.len() >= ADDRESSES_TO_BLOCK_VPN;
-                // Addresses that several VPNs share do not show which was used.
-                if !enough || !identified.contains(&provider) {
+                if !enough {
                     continue;
                 }
                 newly_counted.push_str(&format!("vpn {provider}\n"));
@@ -1250,15 +1246,46 @@ mod tests {
     }
 
     #[test]
-    fn bans_in_ranges_that_vpns_share_do_not_block_an_uninvolved_one() {
-        let (_dir, list) = with_vpns("A1 192.0.2.1\nA2 192.0.2.2\n");
+    fn bans_in_ranges_that_vpns_share_count_for_none_of_them() {
+        // `quiet` has one earlier ban of its own.
+        let (dir, list) = with_vpns("A1 192.0.2.1\nA2 192.0.2.2\nQ1 198.51.100.1\n");
         invite_and_ban(&list, "A3", "192.0.2.3", NEW);
         assert!(!list.is_blocked_at(ip("203.0.112.9"), NEW));
         assert!(!list.is_blocked_at(ip("198.51.100.9"), NEW));
-        // Now it is clear which one.
         invite_and_ban(&list, "A4", "203.0.113.1", NEW);
+        assert!(!list.is_blocked_at(ip("203.0.112.9"), NEW));
+        invite_and_ban(&list, "A5", "203.0.114.1", NEW);
         assert!(list.is_blocked_at(ip("203.0.112.9"), NEW));
         assert!(!list.is_blocked_at(ip("198.51.100.9"), NEW));
+
+        // Nor do they block again one that was blocked before.
+        fs::write(dir.path().join("invite_blocklist.txt"), "").unwrap();
+        invite_and_ban(&list, "A6", "192.0.2.4", NEW);
+        assert!(!list.is_blocked_at(ip("203.0.112.9"), NEW));
+    }
+
+    #[test]
+    fn ipv6_bans_block_a_vpn_by_network() {
+        let (_dir, list) = with_vpns("A1 2001:db8:1:1::1\nA2 2001:db8:1:1::2\n");
+        let other = ip("203.0.112.9");
+        // A third address in one /64 is still the same one.
+        invite_and_ban(&list, "A3", "2001:db8:1:1::3", NEW);
+        assert!(!list.is_blocked_at(other, NEW));
+        invite_and_ban(&list, "A4", "2001:db8:2:1::1", NEW);
+        assert!(list.is_blocked_at(other, NEW));
+    }
+
+    #[test]
+    fn hand_added_vpn_works_whatever_its_case() {
+        let (dir, _) = recorded_bans("A1 203.0.113.1\n");
+        let ranges = dir.path().join("vpn_ranges.txt");
+        fs::write(ranges, "MyVPN 203.0.112.0/22\n").unwrap();
+        let list = InviteBlocklist::new(dir.path());
+        invite_and_ban(&list, "A2", "203.0.114.1", NEW);
+        assert!(list.is_blocked_at(ip("203.0.112.9"), NEW));
+        invite_and_ban(&list, "A3", "203.0.114.1", NEW + 9);
+        let text = fs::read_to_string(dir.path().join("invite_blocklist.txt")).unwrap();
+        assert_eq!(text.matches("vpn:myvpn").count(), 1, "{text}");
     }
 
     #[test]
@@ -1272,6 +1299,15 @@ mod tests {
         // It needs no temporary entry then.
         invite_and_ban(&list, "A2", "203.0.114.1", NEW);
         assert_eq!(fs::read_to_string(&path).unwrap(), text);
+
+        // A temporary one that ends sooner is replaced.
+        let soon = format_time(NEW + 9);
+        fs::write(&path, format!("vpn:HOPPER until={soon} # by hand\n")).unwrap();
+        invite_and_ban(&list, "A3", "203.0.114.1", NEW);
+        let entry = list.find_at(ip("203.0.112.9"), NEW).unwrap();
+        assert_eq!(entry.until, NEW + VPN_BLOCK_SECS);
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("by hand"), "{text}");
     }
 
     #[test]

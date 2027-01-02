@@ -149,15 +149,16 @@ addresses in it have banned accounts, because one person can move between the ad
 VPN or a hosting company. Several bans from one address count as one, and an
 IPv6 /64 is one address here. The bans can be any time apart and are never forgotten, so after
 that every further ban in the subnet refuses it until 48 hours after that ban. Bans counted by
-a build without subnet blocking count too: the first check after the upgrade refuses their
-subnets for 48 hours.
+an earlier build count too: the first check after an upgrade from one that wanted 3 addresses,
+or did not block subnets, refuses every subnet that now has enough for 48 hours.
 
 A whole VPN provider is refused for 48 hours when an account invited from one of its
 addresses is banned and its addresses with banned accounts then are at least 3, or lie in at
 least 2 subnets. This stops someone who moves to another range of the same VPN. The bans can be
-any time apart, but at least one address must be in a range that no other known VPN uses. Once
-a provider has been blocked, every further ban in it refuses it until 48 hours after that ban.
-A provider without a new ban is never blocked. See [VPN ranges](#vpn-ranges).
+any time apart. Once a provider has been blocked, every further ban in it refuses it until 48
+hours after that ban. A provider without a new ban is never blocked. A ban in a range that
+several VPNs use counts for none of them, because it does not show which one it was; the subnet
+rule still applies there. See [VPN ranges](#vpn-ranges).
 
 A blocked subnet or VPN also refuses everyone else who uses it. To see whom an entry has
 refused, search the journal for `blocked by 192.0.2.0/24` or `blocked by vpn:mozilla`. Lifting a ban in the room does not lift the
@@ -215,10 +216,14 @@ start and once a day, or every hour while a source fails. The sources are in `sr
 
 iCloud Private Relay is left out on purpose, because many ordinary iPhone users have it on.
 
-If a source fails or returns less than half of what it did, its provider keeps the ranges last
-known and the journal says `Keeping the ... known ranges of VPN provider`. If a provider really
-has shrunk that much, delete its lines and restart gkapi. Lines for names that gkapi does not
-know are kept, so a provider can be added by hand, also with a restart.
+Servers in networks X4BNet does not know cover little, so a user of such a provider can go
+unrecognised.
+
+If a source fails or is empty, or a provider would lose more than half of its ranges, the
+provider keeps those last known and the journal says `Keeping the ... known ranges of VPN
+provider`. If a provider really has shrunk that much, delete its lines. Lines for names that
+gkapi does not know are kept, so a provider can be added by hand. The file is only read at start
+and is rewritten, without comments, at a refresh: stop gkapi, edit, then start it.
 
 To check that all sources still work: `cargo test -p ghostkey-api -- --ignored live_sources`.
 
