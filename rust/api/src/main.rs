@@ -24,6 +24,7 @@ mod payment_claim;
 mod rate_limit;
 mod routes;
 mod tor;
+mod vpn;
 
 /// Canonical env var for the notary key directory. The legacy name
 /// `DELEGATE_DIR` is also read (in `delegates::notary_dir`) for backward
@@ -395,6 +396,7 @@ async fn main() {
         // Keep the Tor exit list current. Invite issuance fails closed while
         // the list is unavailable so Tor blocking cannot silently degrade.
         tor::spawn_refresher(Arc::clone(&state.tor_exits));
+        vpn::spawn_refresher(state.blocklist.vpns());
         invite_blocklist::spawn_ban_watcher(
             Arc::clone(&state.blocklist),
             Arc::clone(&state.ban_wave),
